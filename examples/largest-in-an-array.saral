@@ -1,0 +1,11 @@
+func maxOf(arr: [int]) -> int {
+    let best = arr[0]
+    for x in arr {
+        if x > best {
+            best = x
+        }
+    }
+    return best
+}
+
+print(maxOf([3, 9, 2, 7]))

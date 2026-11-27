@@ -1,0 +1,32 @@
+{
+  "name": "saral-compiler",
+  "version": "1.0.0",
+  "description": "Saral: a small statically typed language with a hand-written compiler, and an AI coder whose code our compiler checks and repairs.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsx --test tests/compiler.test.ts tests/ai.test.ts tests/fixer.test.ts tests/visual.test.ts tests/stress.test.ts",
+    "saral": "tsx src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

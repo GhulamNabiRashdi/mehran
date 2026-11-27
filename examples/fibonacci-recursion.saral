@@ -1,0 +1,10 @@
+// Recursive Fibonacci
+func fib(n: int) -> int {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+let nums: [int] = [1, 2, 3, 4, 5, 10]
+for x in nums {
+    print(fib(x))
+}

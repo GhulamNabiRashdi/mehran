@@ -1,0 +1,5 @@
+// An AI model wrote this in Python style.
+func isEven(n: int) -> bool:
+    return n % 2 == 0
+
+print(isEven(4))

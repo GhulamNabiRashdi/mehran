@@ -1,0 +1,13 @@
+// This program has semantic errors on purpose.
+func average(nums: [int]) -> int {
+    let total = 0
+    for n in nums {
+        total = total + n
+    }
+    let avg: int = total / 2.0
+    return avg
+}
+
+let scores = [80, 90, 70]
+print("Average: " + average(scores))
+print(count)

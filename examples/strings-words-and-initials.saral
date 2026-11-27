@@ -1,0 +1,15 @@
+func initials(fullName: string) -> string {
+    let result = ""
+    for word in split(fullName, " ") {
+        if len(word) > 0 {
+            result = result + substr(word, 0, 1)
+        }
+    }
+    return result
+}
+
+let sentence = "compilers turn source code into programs"
+let words = split(sentence, " ")
+print("words: " + str(len(words)))
+print(initials("Muhammad Ali Jinnah"))
+print(substr(sentence, 0, 9))

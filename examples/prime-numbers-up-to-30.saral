@@ -1,0 +1,18 @@
+func isPrime(n: int) -> bool {
+    if n < 2 { return false }
+    let i = 2
+    while i * i <= n {
+        if n % i == 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+let primes: [int] = []
+let k = 2
+while k <= 30 {
+    if isPrime(k) { push(primes, k) }
+    k = k + 1
+}
+print(primes)
+print("found " + str(len(primes)) + " primes")

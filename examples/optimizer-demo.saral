@@ -1,0 +1,16 @@
+// Constant folding, dead-code removal and unused variables
+func area(r: float) -> float {
+    let pi = 3.0 + 0.14159
+    return pi * r * r
+    print("never runs")
+}
+
+let seconds = 60 * 60 * 24
+let debug = "temporary"
+debug = "never read"
+print(seconds)
+if false {
+    print("this branch is removed")
+}
+print(area(2.0))
+print("Sa" + "ral")
