@@ -1,10 +1,10 @@
-// Command-line runner: npm run saral -- examples/fib.saral
+// Command-line runner: npm run mehran -- examples/fib.mehran
 import { readFileSync } from "node:fs";
 import { compileAndRun, formatError } from "./compiler/index.ts";
 
 const file = process.argv[2];
 if (!file) {
-  console.error("usage: npm run saral -- <file.saral>");
+  console.error("usage: npm run mehran -- <file.mehran>");
   process.exit(1);
 }
 const result = compileAndRun(readFileSync(file, "utf8"));

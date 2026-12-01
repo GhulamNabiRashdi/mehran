@@ -67,6 +67,8 @@ class ChunkGen {
   }
   // Fill in a jump's target once we know where it lands.
   patch(at: number) { this.code[at].arg = this.code.length; }
+  // One list per loop we are inside: the break jumps to patch when the loop ends.
+  breaks: number[][] = [];
 
   block(b: Block) { for (const s of b.body) this.stmt(s); }
 
@@ -82,6 +84,9 @@ class ChunkGen {
         if (s.expr.ty && s.expr.ty.kind !== "void") this.emit("POP", s.line);
         return;
       case "Block": this.block(s); return;
+      case "Break":
+        this.breaks[this.breaks.length - 1]?.push(this.emit("JUMP", s.line, -1, { note: "break" }));
+        return;
       case "Return":
         if (s.value) { this.expr(s.value); this.emit("RETURN", s.line); }
         else this.emit("RETURN_VOID", s.line);
@@ -104,9 +109,11 @@ class ChunkGen {
         const start = this.code.length;
         this.expr(s.cond);
         const toEnd = this.emit("JUMP_IF_FALSE", s.line, -1);
+        this.breaks.push([]);
         this.block(s.body);
         this.emit("JUMP", s.line, start);
         this.patch(toEnd);
+        for (const b of this.breaks.pop()!) this.patch(b);
         return;
       }
       case "For": {
@@ -125,6 +132,7 @@ class ChunkGen {
         this.emit("LOAD", s.line, s.slotIdx, { note: "(for index)" });
         this.emit("INDEX_GET", s.line);
         this.emit("STORE", s.line, s.slotVar, { note: s.varName });
+        this.breaks.push([]);
         this.block(s.body);
         this.emit("LOAD", s.line, s.slotIdx, { note: "(for index)" });
         this.emit("CONST", s.line, 1);
@@ -132,6 +140,7 @@ class ChunkGen {
         this.emit("STORE", s.line, s.slotIdx, { note: "(for index)" });
         this.emit("JUMP", s.line, start);
         this.patch(toEnd);
+        for (const b of this.breaks.pop()!) this.patch(b);
         return;
       }
     }

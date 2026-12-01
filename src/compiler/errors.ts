@@ -1,7 +1,7 @@
 // One error shape for every phase. The UI underlines errors with it,
 // and the AI repair loop sends exactly this back to the model.
 
-export type Phase = "lexer" | "parser" | "semantic" | "runtime" | "test";
+export type Phase = "lexer" | "parser" | "semantic" | "runtime" | "test" | "keywords";
 
 export interface CompileError {
   phase: Phase;

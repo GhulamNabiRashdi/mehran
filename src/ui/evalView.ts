@@ -6,13 +6,14 @@
 import { MAX_ATTEMPTS, repairLoop, type Attempt, type FeedbackStyle } from "../ai/repair.ts";
 import { TASKS, type Task } from "../ai/tasks.ts";
 import { clear, h, svg } from "./dom.ts";
-import { STATUS_LABEL, attemptCard } from "./aiView.ts";
+import { STATUS_LABEL, attemptCard, keywordPicker, withKeywords } from "./aiView.ts";
+import type { KeywordLanguage } from "../compiler/convert.ts";
 import { modeLabel, providerFor, settings, settingsPanel } from "./settings.ts";
 
 interface Row { task: Task; attempts: Attempt[]; error?: string }
 interface Run { label: string; feedback: FeedbackStyle; rows: Row[]; finished: boolean }
 
-const PHASE_ORDER: Attempt["status"][] = ["lexer", "parser", "semantic", "runtime", "test"];
+const PHASE_ORDER: Attempt["status"][] = ["lexer", "parser", "semantic", "runtime", "keywords", "test"];
 const LEVELS = ["easy", "medium", "hard"] as const;
 
 const TASK_SETS: Record<string, { label: string; pick: () => Task[] }> = {
@@ -46,6 +47,7 @@ export function createEvalView(openInCompiler: (code: string, title: string) => 
     h("option", { value: "short" }, "Short errors (only the phase and line)")) as HTMLSelectElement;
   const runBtn = h("button", { class: "primary" }, "Run evaluation");
   const stopBtn = h("button", { disabled: true }, "Stop");
+  const keywordSelect = keywordPicker();
   const progress = h("div", { class: "status-line" });
   const current = h("div", {});
   const compare = h("div", {});
@@ -65,7 +67,8 @@ export function createEvalView(openInCompiler: (code: string, title: string) => 
   async function runAll() {
     const tasks = TASK_SETS[setSelect.value].pick();
     const feedback = feedbackSelect.value as FeedbackStyle;
-    const run: Run = { label: `${modeLabel()}, ${feedback} errors, ${TASK_SETS[setSelect.value].label.toLowerCase()}`, feedback, rows: [], finished: false };
+    const keywords = keywordSelect.value as KeywordLanguage;
+    const run: Run = { label: `${modeLabel()}, ${feedback} errors, ${keywords === "sindhi" ? "Roman Sindhi" : "English"} keywords, ${TASK_SETS[setSelect.value].label.toLowerCase()}`, feedback, rows: [], finished: false };
     runs.push(run);
     stop = false;
     controller = new AbortController();
@@ -76,8 +79,8 @@ export function createEvalView(openInCompiler: (code: string, title: string) => 
       const task = tasks[i];
       progress.textContent = `Task ${i + 1} of ${tasks.length}: ${task.title}...`;
       try {
-        const provider = await providerFor(task.id);
-        run.rows.push({ task, attempts: await repairLoop(task, provider, { feedback, signal: controller.signal }) });
+        const provider = withKeywords(await providerFor(task.id), keywords);
+        run.rows.push({ task, attempts: await repairLoop(task, provider, { feedback, keywords, signal: controller.signal }) });
       } catch (e) {
         const msg = (e as Error).message;
         run.rows.push({ task, attempts: [], error: msg });
@@ -107,7 +110,7 @@ export function createEvalView(openInCompiler: (code: string, title: string) => 
       h("div", { class: "charts" },
         chartCard("The repair loop's effect", `Tasks passed, out of ${m.done.length}`, [
           { label: "First attempt", value: m.firstOk }, { label: `Within ${MAX_ATTEMPTS} attempts`, value: m.finalOk }], m.done.length),
-        chartCard("Mistakes caught, by phase", "Failed attempts", PHASE_ORDER.map((p) => ({ label: STATUS_LABEL[p], value: m.byPhase.get(p) ?? 0 })))),
+        chartCard("Mistakes caught, by phase", "Failed attempts", PHASE_ORDER.filter((p) => p !== "keywords" || (m.byPhase.get(p) ?? 0) > 0).map((p) => ({ label: STATUS_LABEL[p], value: m.byPhase.get(p) ?? 0 })))),
       h("div", { class: "scroll" }, h("table", { class: "grid results" },
         h("thead", {}, h("tr", {}, ...["Task", "Level", "First attempt", "Attempts", "Result", ""].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...run.rows.map((r) => {
@@ -151,7 +154,7 @@ export function createEvalView(openInCompiler: (code: string, title: string) => 
     h("div", { class: "col wide" },
       settingsPanel(),
       h("p", {}, `${TASKS.length} fixed tasks (10 easy, 10 medium, 10 hard), at most ${MAX_ATTEMPTS} attempts each. Our own solutions pass every test, so each task is fair.`),
-      h("div", { class: "toolbar" }, setSelect, feedbackSelect, runBtn, stopBtn),
+      h("div", { class: "toolbar" }, setSelect, feedbackSelect, keywordSelect, runBtn, stopBtn),
       progress, current, compare));
 }
 

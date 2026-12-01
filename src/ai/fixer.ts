@@ -6,7 +6,8 @@
 
 import { compileAndRun } from "../compiler/index.ts";
 import { formatError, type CompileError } from "../compiler/errors.ts";
-import { LANGUAGE_REFERENCE } from "./reference.ts";
+import { LANGUAGE_REFERENCE, SINDHI_RULES } from "./reference.ts";
+import { keywordStyle } from "../compiler/convert.ts";
 import { extractCode, MAX_ATTEMPTS, type Message, type Provider } from "./repair.ts";
 
 export interface Explanation { line: number | null; text: string }
@@ -39,7 +40,7 @@ const numbered = (code: string) =>
   code.replace(/\n$/, "").split("\n").map((l, i) => `${String(i + 1).padStart(3)} | ${l}`).join("\n");
 
 const FORMAT = `Reply in exactly this format:
-\`\`\`saral
+\`\`\`mehran
 <the complete corrected program, without line numbers>
 \`\`\`
 FIXES:
@@ -47,9 +48,10 @@ FIXES:
 Write one FIXES line for each error, using the line numbers of the ORIGINAL program.`;
 
 export function fixPrompt(code: string, errors: CompileError[]): string {
-  return `${LANGUAGE_REFERENCE}
+  const sindhi = keywordStyle(code) === "sindhi";
+  return `${LANGUAGE_REFERENCE}${sindhi ? `\n\n${SINDHI_RULES}\nThis program uses the Roman Sindhi keywords: keep them.` : ""}
 
-This Saral program has errors. Our Saral compiler reported:
+This Mehran program has errors. Our Mehran compiler reported:
 ${errors.map(formatError).join("\n")}
 
 The program, with line numbers:
@@ -79,7 +81,7 @@ export interface FixOptions { maxAttempts?: number; onAttempt?: (a: FixAttempt) 
 export async function fixLoop(original: string, provider: Provider, opts: FixOptions = {}): Promise<FixResult> {
   const max = opts.maxAttempts ?? MAX_ATTEMPTS;
   const originalErrors = findErrors(original);
-  const system = "You fix programs written in the Saral programming language, following its reference exactly.";
+  const system = "You fix programs written in the Mehran programming language, following its reference exactly.";
   const messages: Message[] = [{ role: "user", content: fixPrompt(original, originalErrors) }];
   const result: FixResult = { original, originalErrors, attempts: [], explanations: [] };
 
@@ -90,7 +92,7 @@ export async function fixLoop(original: string, provider: Provider, opts: FixOpt
     const errors = findErrors(code);
     const attempt: FixAttempt = { n, code, errors, explanations: parseExplanations(reply) };
     if (errors.length && n < max) {
-      attempt.feedback = `Your corrected program still has errors. Our Saral compiler reported:
+      attempt.feedback = `Your corrected program still has errors. Our Mehran compiler reported:
 ${errors.map(formatError).join("\n")}
 
 The line numbers above are for YOUR corrected program. Fix these too.

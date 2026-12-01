@@ -8,7 +8,7 @@ const sample = (name: string) => EXAMPLES.find((e) => e.name === name)!.code;
 
 describe("Fix with AI", () => {
   it("parses the AI's explanations by line", () => {
-    expect(parseExplanations("```saral\nx\n```\nFIXES:\n- Line 7: bad type -> fixed\n- Line 12: added str()\nAlso tidied up")).toEqual([
+    expect(parseExplanations("```mehran\nx\n```\nFIXES:\n- Line 7: bad type -> fixed\n- Line 12: added str()\nAlso tidied up")).toEqual([
       { line: 7, text: "bad type -> fixed" }, { line: 12, text: "added str()" }, { line: null, text: "Also tidied up" }]);
   });
 

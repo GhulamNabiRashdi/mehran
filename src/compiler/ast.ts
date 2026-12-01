@@ -52,7 +52,8 @@ export type Stmt =
   | (Pos & { kind: "For"; varName: string; iter: Expr; body: Block; slotVar?: number; slotArr?: number; slotIdx?: number })
   | (Pos & { kind: "Return"; value?: Expr })
   | Block
-  | (Pos & { kind: "ExprStmt"; expr: Expr });
+  | (Pos & { kind: "ExprStmt"; expr: Expr })
+  | (Pos & { kind: "Break" });
 
 export type Block = Pos & { kind: "Block"; body: Stmt[] };
 

@@ -1,3 +1,5 @@
+import wordmarkSvg from "./brand/wordmark.svg?raw";
+import "./ui/fonts.css";
 import "./ui/style.css";
 import { LANGUAGE_REFERENCE } from "./ai/reference.ts";
 import { createAiView } from "./ui/aiView.ts";
@@ -14,11 +16,12 @@ param       = IDENT ":" type ;
 varDecl     = "let" IDENT [ ":" type ] "=" expression ;
 type        = "int" | "float" | "bool" | "string" | "[" type "]" ;
 
-statement   = ifStmt | whileStmt | forStmt | returnStmt | block | exprStmt ;
+statement   = ifStmt | whileStmt | forStmt | returnStmt | breakStmt | block | exprStmt ;
 ifStmt      = "if" expression block [ "else" ( ifStmt | block ) ] ;
 whileStmt   = "while" expression block ;
 forStmt     = "for" IDENT "in" expression block ;
 returnStmt  = "return" [ expression ] ;
+breakStmt   = "break" ;                       (* only inside a loop *)
 block       = "{" { declaration } "}" ;
 exprStmt    = expression ;
 
@@ -34,24 +37,28 @@ unary       = ( "not" | "-" ) unary | postfix ;
 postfix     = primary { "(" [ args ] ")" | "[" expression "]" } ;
 args        = expression { "," expression } ;
 primary     = INT | FLOAT | STRING | "true" | "false" | IDENT
-            | "(" expression ")" | "[" [ args ] "]" ;`;
+            | "(" expression ")" | "[" [ args ] "]" ;
 
-// The logo: a tiny railroad diagram, the drawing used for grammars (and for our pipeline).
-function logoMark(): SVGElement {
-  const NS = "http://www.w3.org/2000/svg";
-  const el = (tag: string, attrs: Record<string, string>) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    return n;
-  };
-  const s = el("svg", { width: "40", height: "22", viewBox: "0 0 40 22", "aria-hidden": "true", class: "logo-mark" });
-  s.append(
-    el("path", { d: "M1 11h9M30 11h9", stroke: "currentColor", "stroke-width": "2", fill: "none" }),
-    el("rect", { x: "10", y: "4", width: "20", height: "14", rx: "2", fill: "none", stroke: "currentColor", "stroke-width": "2" }),
-    el("path", { d: "M5 11c0-6 3-9 7-9h16c4 0 7 3 7 9", stroke: "var(--blue)", "stroke-width": "2", fill: "none" }),
-    el("circle", { cx: "1.5", cy: "11", r: "1.5", fill: "currentColor" }),
-    el("circle", { cx: "38.5", cy: "11", r: "1.5", fill: "currentColor" }));
-  return s;
+(* Every keyword can also be written in Roman Sindhi (rakhes, jekadahen ...).
+   The lexer turns it into the same token, so this grammar covers both. *)`;
+
+const KEYWORD_TABLE: [string, string, string][] = [
+  ["let", "rakhes", "declare a variable"], ["if", "jekadahen", "run a block when a condition is true"], ["else", "nata", "otherwise"],
+  ["while", "jestain", "while / as long as"], ["for x in a", "har x men a", "for each x in a"],
+  ["return", "motais", "return a value"], ["break", "behares", "leave the loop"], ["struct", "dhancho", "structure"],
+  ["true / false", "sachmen / koormen", "the two bool values"], ["and / or / not", "ain / ya / na", "combine conditions"],
+  ["print(x)", "chaap(x)", "print a value on its own line"], ["func, int, float, bool, string", "same in English", ""],
+];
+
+// The logo: Mehran written in Sindhi script (مهراڻ) in Lateef, the Sindhi typeface
+// named after Shah Abdul Latif. The letters are outlines, so no font is needed.
+// The browser-tab icon is its first two letters, مه, on a navy tile.
+function svgFrom(text: string, cls: string, height: number): Element {
+  const el = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+  el.setAttribute("class", cls);
+  el.setAttribute("height", String(height));
+  el.setAttribute("aria-hidden", "true");
+  return document.importNode(el, true);
 }
 
 // ---------- theme: Light / Dark / System ----------
@@ -59,9 +66,9 @@ type ThemeChoice = "light" | "dark" | "system";
 const root = document.documentElement;
 const hostTheme = root.getAttribute("data-theme"); // claude.ai may set this on the page
 const media = window.matchMedia("(prefers-color-scheme: dark)");
-let themeChoice: ThemeChoice = "system";
+let themeChoice: ThemeChoice = "dark"; // the glow design is made dark-first
 try {
-  const saved = localStorage.getItem("saral-theme");
+  const saved = localStorage.getItem("mehran-theme-v2");
   if (saved === "light" || saved === "dark" || saved === "system") themeChoice = saved;
 } catch { /* storage may be unavailable */ }
 
@@ -73,7 +80,7 @@ function applyTheme() {
 const themeButtons = (["light", "dark", "system"] as const).map((c) => {
   const b = h("button", { "data-choice": c, "aria-label": `${c} theme`, onclick: () => {
     themeChoice = c;
-    try { localStorage.setItem("saral-theme", c); } catch { /* ignore */ }
+    try { localStorage.setItem("mehran-theme-v2", c); } catch { /* ignore */ }
     applyTheme();
   } }, c === "light" ? "Light" : c === "dark" ? "Dark" : "Auto");
   return b;
@@ -91,10 +98,10 @@ function openInCompiler(code: string, title: string) {
 }
 
 const HEADS: Record<Tab, [string, string]> = {
-  Compiler: ["Compile a Saral program", "Write code in the editor, then see what each phase of our hand-written compiler did with it."],
-  "AI Coder": ["Let an AI write Saral", "The AI has never seen this language. Our compiler checks each attempt and sends its errors back until the tests pass."],
+  Compiler: ["Compile a Mehran program", "Write code in the editor, then see what each phase of our hand-written compiler did with it."],
+  "AI Coder": ["Let an AI write Mehran", "The AI has never seen this language. Our compiler checks each attempt and sends its errors back until the tests pass."],
   Evaluation: ["Measure the AI", "Run 30 fixed tasks and see how often the AI succeeds on the first try, and how much our error messages help it."],
-  Language: ["The Saral language", "The grammar our parser follows, and the reference that is all the AI knows about Saral."],
+  Language: ["The Mehran language", "Named after Mehran, the old name of Sindh and of the Indus river. Below: its keywords in English and Roman Sindhi, the grammar our parser follows, and the reference that is all the AI knows about Mehran."],
 };
 
 const page = (tab: Tab, body: HTMLElement) =>
@@ -105,8 +112,13 @@ const views: Record<Tab, HTMLElement> = {
   "AI Coder": page("AI Coder", createAiView(openInCompiler)),
   Evaluation: page("Evaluation", createEvalView(openInCompiler)),
   Language: page("Language", h("section", { class: "lang-view" },
+    h("div", { class: "col span-all" }, h("h3", {}, "Keywords in English and Roman Sindhi"),
+      h("p", { class: "muted" }, "Both always work, even mixed in one program. The lexer turns each Sindhi word into the English token, so the parser and every later phase see no difference. The switch above the editor rewrites a program in one style."),
+      h("table", { class: "grid kw-table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "English"), h("th", {}, "Roman Sindhi"), h("th", {}, "Meaning"))),
+        h("tbody", {}, ...KEYWORD_TABLE.map(([en, sd, meaning]) => h("tr", {}, h("td", { class: "mono" }, en), h("td", { class: "mono" }, sd), h("td", {}, meaning)))))),
     h("div", { class: "col" }, h("h3", {}, "Grammar (EBNF)"), h("p", { class: "muted" }, "Each rule is one method in our recursive-descent parser."), h("pre", { class: "code" }, GRAMMAR)),
-    h("div", { class: "col" }, h("h3", {}, "The reference we give the AI"), h("p", { class: "muted" }, "The AI has never seen Saral, so this is everything it knows."), h("pre", { class: "code wrap" }, LANGUAGE_REFERENCE)))),
+    h("div", { class: "col" }, h("h3", {}, "The reference we give the AI"), h("p", { class: "muted" }, "The AI has never seen Mehran, so this is everything it knows."), h("pre", { class: "code wrap" }, LANGUAGE_REFERENCE)))),
 };
 
 const nav = h("nav", { class: "tabs", role: "tablist" });
@@ -124,12 +136,12 @@ tabs.forEach((t) => nav.append(h("button", { class: "tab", role: "tab", onclick:
 app.append(
   h("header", { class: "top" },
     h("div", { class: "brand" },
-      logoMark(),
-      h("span", { class: "logo" }, "saral"),
+      svgFrom(wordmarkSvg, "logo-wordmark", 52),
+      h("span", { class: "logo" }, "mehran"),
       h("span", { class: "tagline" }, "a compiler construction project")),
     h("div", { class: "header-right" }, nav, h("div", { class: "theme-toggle", role: "group", "aria-label": "Theme" }, ...themeButtons))),
   main,
-  h("footer", {}, "Saral was written for a BSCS Compiler Construction course. The lexer, parser, type checker, optimizer, code generator and virtual machine are written by hand in TypeScript."));
+  h("footer", {}, "Mehran was written for a BSCS Compiler Construction course. The lexer, parser, type checker, optimizer, code generator and virtual machine are written by hand in TypeScript."));
 
 applyTheme();
 show("Compiler");

@@ -74,7 +74,7 @@ export function settingsPanel(): HTMLElement {
     body.append(
       radio("page", "Claude (built into this page)", settings.pageAvailable ? "no key needed; asks your permission the first time" : "only works on the published claude.ai page", !settings.pageAvailable),
       radio("api", "My API key", settings.pageAvailable
-        ? "not available on claude.ai: this page may only talk to Claude. Open saral.html on your computer to use Gemini or Groq."
+        ? "not available on claude.ai: this page may only talk to Claude. Open mehran.html on your computer to use Gemini or Groq."
         : "Google Gemini, Groq, Anthropic or any OpenAI-compatible API", settings.pageAvailable),
       radio("recorded", "Recorded demo", "offline; works only for the demo task, Average and FizzBuzz"),
     );

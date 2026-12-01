@@ -7,6 +7,8 @@
 //  - A block opens a new scope; a variable is visible from its declaration to the end of its block.
 //  - A function that returns a value must return on every path.
 
+import { table } from "./table.ts";
+import { closest } from "./suggest.ts";
 import type { Block, Expr, Program, Stmt, Type } from "./ast.ts";
 import { T, isNumeric, typeEquals, typeToString } from "./ast.ts";
 import type { CompileError } from "./errors.ts";
@@ -43,29 +45,32 @@ class Scope {
   lookup(name: string): VarInfo | undefined {
     return this.vars.get(name) ?? this.parent?.lookup(name);
   }
+  names(): string[] {
+    return [...this.vars.keys(), ...(this.parent?.names() ?? [])];
+  }
 }
 
 interface FuncContext { name: string; returnType: Type; nextSlot: number; isMain: boolean }
 
 const BUILTINS = ["print", "len", "push", "str", "substr", "split"];
 
-const CALL_HINTS: Record<string, string> = {
-  range: "Saral has no 'range'; use a while loop with a counter",
+const CALL_HINTS = table<string>({
+  range: "Mehran has no 'range'; use a while loop with a counter",
   println: "use print(x)", printf: "use print(x)", console: "use print(x)", log: "use print(x)",
   length: "use len(x)", size: "use len(x)", count: "use len(x)",
   append: "use push(array, value)", add: "use push(array, value)",
   toString: "use str(x)", string: "use str(x)", to_string: "use str(x)",
   substring: "use substr(s, start, end)", slice: "use substr(s, start, end)", charAt: "use s[i]",
-  join: "Saral has no join; build the string with + in a loop",
-  input: "Saral programs take no input; use values in the code",
-  max: "Saral has no built-in max; write it with if", min: "Saral has no built-in min; write it with if",
-  abs: "Saral has no built-in abs; write it with if", sqrt: "Saral has no built-in sqrt",
-};
+  join: "Mehran has no join; build the string with + in a loop",
+  input: "Mehran programs take no input; use values in the code",
+  max: "Mehran has no built-in max; write it with if", min: "Mehran has no built-in min; write it with if",
+  abs: "Mehran has no built-in abs; write it with if", sqrt: "Mehran has no built-in sqrt",
+});
 
-const NAME_HINTS: Record<string, string> = {
+const NAME_HINTS = table<string>({
   True: "did you mean 'true'?", False: "did you mean 'false'?",
-  null: "Saral has no null", None: "Saral has no None", nil: "Saral has no nil", undefined: "Saral has no undefined",
-};
+  null: "Mehran has no null", None: "Mehran has no None", nil: "Mehran has no nil", undefined: "Mehran has no undefined",
+});
 
 export interface CheckResult {
   errors: CompileError[];
@@ -98,6 +103,13 @@ class Checker {
     this.scopes.push({ id: scope.id, parent: displayParent, label: scope.label, kind, line });
   }
   fn: FuncContext = { name: "main", returnType: T.void, nextSlot: 0, isMain: true };
+  loopDepth = 0; // > 0 inside a while or for body, where break is allowed
+  suggestionsLeft = 20; // "did you mean" compares against every name, so only the first 20 errors get one
+  suggest(word: string, candidates: () => string[]): string | undefined {
+    if (this.suggestionsLeft <= 0) return undefined;
+    this.suggestionsLeft--;
+    return closest(word, candidates());
+  }
 
   error(node: { line: number; col: number }, message: string) {
     this.errors.push({ phase: "semantic", line: node.line, col: node.col, message, severity: "error" });
@@ -231,8 +243,8 @@ class Checker {
     let warned = false;
     for (let i = 0; i < stmts.length; i++) {
       this.checkStmt(stmts[i]);
-      if (!warned && i < stmts.length - 1 && alwaysReturns(stmts[i])) {
-        this.warn(stmts[i + 1], "unreachable code: this line comes after a return");
+      if (!warned && i < stmts.length - 1 && (alwaysReturns(stmts[i]) || stmts[i].kind === "Break")) {
+        this.warn(stmts[i + 1], `unreachable code: this line comes after a ${stmts[i].kind === "Break" ? "break" : "return"}`);
         warned = true;
       }
     }
@@ -279,7 +291,12 @@ class Checker {
       }
       case "While":
         this.condition(s.cond, "while");
+        this.loopDepth++;
         this.checkBlock(s.body, this.blockLabel("while"));
+        this.loopDepth--;
+        return;
+      case "Break":
+        if (this.loopDepth === 0) this.error(s, "'break' (behares) can only be used inside a while or for loop");
         return;
       case "For": {
         const it = this.expr(s.iter);
@@ -292,7 +309,9 @@ class Checker {
           s.slotArr = this.fn.nextSlot++;
           s.slotIdx = this.fn.nextSlot++;
           s.slotVar = this.declare(s.varName, elem, s, "loop variable");
+          this.loopDepth++;
           this.checkStatements(s.body.body);
+          this.loopDepth--;
         }, s.line);
         return;
       }
@@ -360,7 +379,8 @@ class Checker {
           this.error(e, `function '${this.fn.name}' cannot use top-level variable '${e.name}'; pass it as a parameter`);
           return this.globalScope.vars.get(e.name)!.type;
         }
-        const hint = NAME_HINTS[e.name] ? ` (${NAME_HINTS[e.name]})` : "";
+        const guess = this.suggest(e.name, () => [...this.scope.names(), "sachmen", "koormen", "true", "false"]);
+        const hint = NAME_HINTS[e.name] ? ` (${NAME_HINTS[e.name]})` : guess ? `. Did you mean '${guess}'?` : "";
         this.error(e, `undeclared variable '${e.name}'${hint}`);
         return T.int;
       }
@@ -550,7 +570,8 @@ class Checker {
     const f = this.functions.get(name);
     if (!f) {
       if (this.scope.lookup(name)) { this.error(e, `'${name}' is a variable, not a function`); return T.int; }
-      const hint = CALL_HINTS[name] ? ` (${CALL_HINTS[name]})` : "";
+      const guess = this.suggest(name, () => [...this.functions.keys(), ...BUILTINS, "chaap"]);
+      const hint = CALL_HINTS[name] ? ` (${CALL_HINTS[name]})` : guess ? `. Did you mean '${guess}'?` : "";
       this.error(e, `undefined function '${name}'${hint}`);
       return T.int;
     }

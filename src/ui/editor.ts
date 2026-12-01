@@ -1,4 +1,4 @@
-// The code editor: CodeMirror 6 with Saral syntax highlighting and live error
+// The code editor: CodeMirror 6 with Mehran syntax highlighting and live error
 // underlines from our own compiler (the lexer, parser and checker run as you type).
 
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from "@codemirror/autocomplete";
@@ -9,13 +9,13 @@ import { EditorState, StateEffect, StateField, type Text } from "@codemirror/sta
 import { Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { compile } from "../compiler/index.ts";
-import { KEYWORDS } from "../compiler/lexer.ts";
+import { KEYWORDS, SINDHI, SINDHI_BUILTINS, TO_SINDHI } from "../compiler/lexer.ts";
 
 const TYPES = new Set(["int", "float", "bool", "string"]);
-const BUILTINS = new Set(["print", "len", "push", "str", "substr", "split"]);
+const BUILTINS = new Set(["print", "len", "push", "str", "substr", "split", ...Object.keys(SINDHI_BUILTINS)]);
 
-const saral = StreamLanguage.define<{ afterStruct: boolean }>({
-  name: "saral",
+const mehran = StreamLanguage.define<{ afterStruct: boolean }>({
+  name: "mehran",
   startState: () => ({ afterStruct: false }),
   token(stream, state) {
     if (stream.eatSpace()) return null;
@@ -34,10 +34,10 @@ const saral = StreamLanguage.define<{ afterStruct: boolean }>({
     if (word) {
       const w = word[0];
       if (state.afterStruct) { state.afterStruct = false; return "typeName"; }
-      if (w === "struct") { state.afterStruct = true; return "keyword"; }
-      if (w === "true" || w === "false") return "atom";
+      if (w === "struct" || w === "dhancho") { state.afterStruct = true; return "keyword"; }
+      if (w === "true" || w === "false" || w === "sachmen" || w === "koormen") return "atom";
       if (TYPES.has(w)) return "typeName";
-      if (KEYWORDS.has(w)) return "keyword";
+      if (KEYWORDS.has(w) || w in SINDHI) return "keyword";
       if (BUILTINS.has(w)) return "builtin";
       if (/^[A-Z]/.test(w)) return "typeName";
       return "variableName";
@@ -76,7 +76,7 @@ const theme = EditorView.theme({
   ".cm-diagnostic-warning": { borderLeftColor: "var(--warn)" },
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--bad)", textUnderlineOffset: "3px" },
   ".cm-lintRange-warning": { backgroundImage: "none", textDecoration: "underline wavy var(--warn)", textUnderlineOffset: "3px" },
-  ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "#fff" },
+  ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--on-blue)" },
 });
 
 // Position of line:col in the document, and the end of the word that starts there.
@@ -92,16 +92,19 @@ export function rangeAt(doc: Text, line: number, col: number): { from: number; t
   return { from: Math.max(l.from, from - 1), to: l.to };
 }
 
-const saralLinter = linter((view) => {
+const mehranLinter = linter((view) => {
   const doc = view.state.doc;
   const r = compile(doc.toString());
   return r.errors.filter((e) => e.line > 0).map((e): Diagnostic => {
     const { from, to } = rangeAt(doc, e.line, e.col);
-    return { from, to, severity: e.severity, message: `${e.phase}: ${e.message}`, source: "Saral" };
+    return { from, to, severity: e.severity, message: `${e.phase}: ${e.message}`, source: "Mehran" };
   });
 }, { delay: 350 });
 
-const WORDS = [...KEYWORDS, ...BUILTINS].map((label) => ({ label, type: BUILTINS.has(label) ? "function" : TYPES.has(label) ? "type" : "keyword" }));
+const WORDS = [...KEYWORDS, ...BUILTINS, ...Object.keys(SINDHI)].map((label) => ({
+  label, type: BUILTINS.has(label) ? "function" : TYPES.has(label) ? "type" : "keyword",
+  detail: SINDHI[label] ?? SINDHI_BUILTINS[label] ?? TO_SINDHI[label],
+}));
 function complete(ctx: CompletionContext) {
   const word = ctx.matchBefore(/[A-Za-z_]\w*/);
   if (!word || (word.from === word.to && !ctx.explicit)) return null;
@@ -142,14 +145,14 @@ export function createEditor(parent: HTMLElement, initial: string, onRun: () => 
       extensions: [
         lineNumbers(), highlightActiveLineGutter(), history(), drawSelection(), indentOnInput(),
         bracketMatching(), closeBrackets(), highlightActiveLine(), autocompletion({ override: [complete] }),
-        saral, syntaxHighlighting(highlight), theme, lintGutter(), saralLinter, stepLineField,
+        mehran, syntaxHighlighting(highlight), theme, lintGutter(), mehranLinter, stepLineField,
         EditorState.tabSize.of(4),
         keymap.of([
           { key: "Mod-Enter", run: () => { onRun(); return true; } },
           ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
-        EditorView.contentAttributes.of({ "aria-label": "Saral code" }),
+        EditorView.contentAttributes.of({ "aria-label": "Mehran code" }),
       ],
     }),
   });

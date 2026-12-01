@@ -20,15 +20,28 @@ describe("evaluation tasks", () => {
 
 describe("judge", () => {
   it("extracts code from a fenced reply", () => {
-    expect(extractCode("Here:\n```saral\nfunc f() { }\n```\nDone")).toBe("func f() { }\n");
+    expect(extractCode("Here:\n```mehran\nfunc f() { }\n```\nDone")).toBe("func f() { }\n");
   });
   it("reports a failing test with expected and actual output", () => {
     const v = judge("func isEven(n: int) -> bool { return n % 2 == 1 }", TASKS.find((t) => t.id === "even")!.tests);
     expect(v.status).toBe("test");
     expect(v.errors[0].message).toMatch(/expected output true but got false/);
   });
-  it("rejects top-level code", () => {
-    expect(judge("print(1)", [{ call: "print(1)", expected: "1" }]).status).toBe("test");
+  it("allows a demo under the function and judges tests on the output after it", () => {
+    const code = "func sq(n: int) -> int {\n    return n * n\n}\n\n// demo\nprint(sq(2))\nprint(sq(5))\n";
+    const v = judge(code, [{ call: "print(sq(3))", expected: "9" }]);
+    expect(v.status).toBe("passed");
+    expect(v.tests[0].actual).toBe("9");
+    expect(v.compiled?.run?.output).toEqual(["4", "25"]);
+  });
+
+  it("asks for a demo when the AI Coder requires one", () => {
+    const code = "func sq(n: int) -> int {\n    return n * n\n}\n";
+    const tests = [{ call: "print(sq(3))", expected: "9" }];
+    expect(judge(code, tests).status).toBe("passed");
+    const v = judge(code, tests, "english", true);
+    expect(v.status).toBe("test");
+    expect(v.errors[0].message).toContain("no demo");
   });
 });
 
@@ -72,7 +85,7 @@ describe("tasks without tests (whole programs)", () => {
   });
 
   it("loops until the program prints", async () => {
-    const replies = ["```saral\nlet x = 1\n```", '```saral\nprint("Yes")\n```'];
+    const replies = ["```mehran\nlet x = 1\n```", '```mehran\nprint("Yes")\n```'];
     let i = 0;
     const attempts = await repairLoop(task, async () => replies[i++]);
     expect(attempts.length).toBe(2);

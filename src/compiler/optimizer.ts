@@ -103,8 +103,9 @@ export function optimize(program: Program): OptimizeResult {
     for (let i = 0; i < stmts.length; i++) {
       const replaced = optStmt(stmts[i]);
       out.push(...replaced);
-      if (replaced.some(alwaysReturns) && i < stmts.length - 1) {
-        changes.push(`Line ${stmts[i + 1].line}: removed ${stmts.length - 1 - i} unreachable statement(s) after return`);
+      const brk = replaced.some((r) => r.kind === "Break");
+      if ((brk || replaced.some(alwaysReturns)) && i < stmts.length - 1) {
+        changes.push(`Line ${stmts[i + 1].line}: removed ${stmts.length - 1 - i} unreachable statement(s) after ${brk ? "break" : "return"}`);
         break;
       }
     }
@@ -131,6 +132,7 @@ export function optimize(program: Program): OptimizeResult {
         }
         return [s];
       case "Return": if (s.value) s.value = foldExpr(s.value); return [s];
+      case "Break": return [s];
       case "Block": optBlock(s); return [s];
       case "While":
         s.cond = foldExpr(s.cond);

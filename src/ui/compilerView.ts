@@ -3,6 +3,7 @@
 // bytecode, the control-flow graph, a step-by-step run, optimizations and AI fixes.
 
 import { disassemble, type Bytecode } from "../compiler/codegen.ts";
+import { convertKeywords, keywordStyle, type KeywordLanguage } from "../compiler/convert.ts";
 import { compileAndRun, formatError, type CompileAndRunResult } from "../compiler/index.ts";
 import { EXAMPLES } from "../examples.ts";
 import VmWorker from "../compiler/worker.ts?worker&inline";
@@ -137,6 +138,18 @@ export function createCompilerView(): CompilerView {
     h("option", { value: "" }, "Load a sample program..."),
     ...EXAMPLES.map((ex, i) => h("option", { value: String(i) }, ex.name))) as HTMLSelectElement;
   const runBtn = h("button", { class: "primary" }, "Compile and run");
+  // Keywords: English or Roman Sindhi. Both always compile; this rewrites the program in one style.
+  const kwHost = h("span", { class: "kw-host" });
+  const renderKw = () => {
+    const current = keywordStyle(editor.getValue());
+    clear(kwHost, segmented<KeywordLanguage>("Keywords", [["english", "English"], ["sindhi", "Sindhi"]], current, (to) => {
+      const next = convertKeywords(editor.getValue(), to);
+      if (next !== editor.getValue()) editor.setValue(next);
+      renderKw();
+      compileNow();
+    }));
+    kwHost.title = "Rewrite the keywords in English or Roman Sindhi. Both kinds always compile.";
+  };
   const stopBtn = h("button", { disabled: true }, "Stop");
   const pipeline = h("div", { class: "rail-wrap span-all" });
   const problems = h("div", { class: "problems" });
@@ -182,6 +195,7 @@ export function createCompilerView(): CompilerView {
     last = r;
     setRunning(false);
     render();
+    renderKw();
   }
 
   function phaseState(r: CompileAndRunResult, key: string): "ok" | "fail" | "skip" {
@@ -375,7 +389,7 @@ export function createCompilerView(): CompilerView {
   const el = h("section", { class: "compiler-view" },
     pipeline,
     h("div", { class: "col" },
-      h("div", { class: "toolbar" }, select, runBtn, stopBtn, sourceLabel),
+      h("div", { class: "toolbar" }, select, runBtn, stopBtn, kwHost, sourceLabel),
       editorHost,
       h("p", { class: "hint" }, "Errors are underlined as you type. Press Ctrl+Enter to compile and run."),
       h("div", { class: "problems-head" }, h("h3", {}, "Problems"), fixBtn), problems,

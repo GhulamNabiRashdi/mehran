@@ -1,14 +1,16 @@
-# Saral: an AI writes the code, our compiler checks it
+# Mehran: an AI writes the code, our compiler checks it
+
+*Mehran is the old name of Sindh and of the Indus river. The language can be written with English or casual Roman Sindhi keywords.*
 
 **Compiler Construction (BSCS) semester project**
 
-Saral is a small, statically typed programming language that we designed, with a complete compiler written by hand in TypeScript. On top of the compiler, an AI model writes Saral programs. The model has never seen Saral before, so it makes mistakes. Our compiler catches each mistake and sends the exact error back to the AI, which fixes its code. This repeats until the program compiles and passes its tests.
+Mehran is a small, statically typed programming language that we designed, with a complete compiler written by hand in TypeScript. On top of the compiler, an AI model writes Mehran programs. The model has never seen Mehran before, so it makes mistakes. Our compiler catches each mistake and sends the exact error back to the AI, which fixes its code. This repeats until the program compiles and passes its tests.
 
 The compiler is the core of the project, and the AI is an add-on. Remove the AI and the full compiler still works on its own in the **Compiler** tab.
 
 ## Run it
 
-**Quickest:** open `saral.html` (the whole app in one file) in Chrome. You don't need to install anything. Gemini and Groq keys work there.
+**Quickest:** open `mehran.html` (the whole app in one file) in Chrome. You don't need to install anything. Gemini and Groq keys work there.
 
 **From the source code:** you need Node.js 20 or newer. Check with `node --version`.
 
@@ -17,7 +19,7 @@ npm install
 npm run dev        # opens the web app at http://localhost:5173
 npm test           # runs 93 tests, including 4,000+ random and hostile programs
 npm run build      # builds everything into one file: dist/index.html
-npm run saral -- examples/fibonacci-recursion.saral   # compile and run a file from the command line
+npm run mehran -- examples/fibonacci-recursion.mehran   # compile and run a file from the command line
 ```
 
 ## The language
@@ -42,6 +44,27 @@ for x in nums {
 
 The full grammar (EBNF) is in the app's **Language** tab and in `src/main.ts`.
 
+## Roman Sindhi keywords
+
+Every keyword can be written in English or in casual Roman Sindhi, even mixed in one program:
+
+| English | Roman Sindhi | | English | Roman Sindhi |
+|---|---|---|---|---|
+| `let` | `rakhes` | | `break` | `behares` |
+| `if` / `else` | `jekadahen` / `nata` | | `struct` | `dhancho` |
+| `while` | `jestain` | | `true` / `false` | `sachmen` / `koormen` |
+| `for x in a` | `har x men a` | | `and` / `or` / `not` | `ain` / `ya` / `na` |
+| `return` | `motais` | | `print(x)` | `chaap(x)` |
+
+`func` and the types `int`, `float`, `bool`, `string` are the same in both.
+
+- **Only the lexer knows about Sindhi** (`src/compiler/lexer.ts`). It turns `jekadahen` into the same `if` token, so the parser, type checker, optimizer, code generator and VM are unchanged, and the syntax tree is the same in both languages.
+- **English / Sindhi switch** above the editor rewrites a program in one style (`src/compiler/convert.ts`). It works on tokens, so strings, comments and names such as `if_count` are never changed.
+- **Did you mean?** Roman Sindhi has no fixed spelling, so misspelled keywords and names get a suggestion by edit distance (`src/compiler/suggest.ts`): `unknown word 'jekdahen'. Did you mean 'jekadahen' (if)?`
+- **`break` (`behares`)** was added for this: the parser has a Break statement, the checker allows it only inside loops, and code generation patches each break's jump to the end of its loop.
+- **AI in Sindhi:** the AI Coder and Evaluation tabs can require Roman Sindhi keywords. Code that compiles but uses English keywords fails with a `keywords` error that goes back to the AI, so the Evaluation tab can compare how well the AI writes English and Sindhi Mehran.
+- The Sindhi words are reserved, so they cannot be variable names (`rakhes nata = 1` is an error).
+
 ## The six compiler phases
 
 | Phase | File | What it does |
@@ -59,7 +82,7 @@ The full grammar (EBNF) is in the app's **Language** tab and in `src/main.ts`.
 
 `src/ai/repair.ts`
 
-1. We send the AI a short Saral reference (`src/ai/reference.ts`), the task and the test calls.
+1. We send the AI a short Mehran reference (`src/ai/reference.ts`), the task and the test calls.
 2. Our compiler checks the reply. If it compiles, our VM runs each test and compares the output.
 3. If anything fails, the exact error goes back to the AI, for example `[semantic] Line 8:12: function 'maxOf' must return int, but this returns float`.
 4. This repeats for at most 5 attempts. The AI never judges its own code.
@@ -110,7 +133,10 @@ Every finished run is kept, so you can compare runs side by side: two different 
 - **No program can crash or freeze the compiler.** Code nested more than 100 levels deep, or with more than 500 operators in a row, gets a normal error. The VM stops after 1,000,000 steps or 500 nested calls, refuses strings longer than 1,000,000 characters, and stops a program that prints more than 200,000 characters. A struct that contains itself prints as `<cycle>`. `tests/stress.test.ts` checks this against thousands of random and hostile programs.
 - **AI output is never run as JavaScript or HTML.** It is only compiled by our compiler and run in our VM, which can do nothing except print. Everything on screen is set as plain text.
 - **API keys stay in the browser tab's memory.** They are never saved, logged or sent anywhere except the provider you choose, over HTTPS (plain HTTP is allowed only for a model server on your own computer).
-- **Dependencies:** `npm audit` reports 0 vulnerabilities. Tests use Node's built-in test runner.
+- **Names like `constructor` or `toString` are safe.** Every lookup table keyed by words from a program has no JavaScript prototype (`src/compiler/table.ts`), so these are ordinary names and can never pull JavaScript internals into an error message.
+- **A hostile or broken AI endpoint cannot freeze the page.** Replies over 100 KB are refused, and the pattern that finds the code block runs in linear time.
+- **"Did you mean" stays fast:** only the first 20 errors in a compile get a suggestion, so thousands of typos still compile in well under a second.
+- **Dependencies:** `npm audit` reports 0 vulnerabilities. Tests use Node's built-in test runner. `tests/security.test.ts` holds a regression test for each of these.
 
 ## Project structure
 
@@ -119,6 +145,6 @@ src/compiler/   lexer, parser, checker, optimizer, codegen, vm, ast, errors, ind
 src/ai/         language reference, providers, repair loop, evaluation tasks
 src/ui/         web interface (no UI framework; CodeMirror editor with live error underlines; light and dark themes)
 src/examples.ts sample programs
-examples/       the same samples as .saral files
+examples/       the same samples as .mehran files
 tests/          tests for Node's built-in test runner (compiler, AI loop, fixer, visualizations, stress)
 ```

@@ -2,6 +2,7 @@
 // Statements end at a newline: like Go, the lexer inserts a NEWLINE token only
 // after a token that can end a statement (identifier, literal, ')', ']', '}', return ...).
 
+import { table } from "./table.ts";
 import type { CompileError } from "./errors.ts";
 
 export type TokenType =
@@ -12,13 +13,26 @@ export interface Token {
   value: string;
   line: number;
   col: number;
+  raw?: string; // the word as written, when it was a Sindhi keyword (value holds the English one)
 }
 
 export const KEYWORDS = new Set([
-  "func", "let", "struct", "if", "else", "while", "for", "in", "return",
+  "func", "let", "struct", "if", "else", "while", "for", "in", "return", "break",
   "true", "false", "and", "or", "not",
   "int", "float", "bool", "string",
 ]);
+
+// Casual Roman Sindhi keywords. Both spellings work; the lexer turns each Sindhi
+// word into the English token, so the parser and every later phase never see a difference.
+export const SINDHI = table<string>({
+  rakhes: "let", jekadahen: "if", nata: "else", jestain: "while",
+  har: "for", men: "in", motais: "return", behares: "break", dhancho: "struct",
+  sachmen: "true", koormen: "false", ain: "and", ya: "or", na: "not",
+});
+// Built-in functions with a Sindhi name.
+export const SINDHI_BUILTINS = table<string>({ chaap: "print" });
+export const TO_SINDHI = table<string>(Object.fromEntries(
+  [...Object.entries(SINDHI), ...Object.entries(SINDHI_BUILTINS)].map(([sd, en]) => [en, sd])));
 
 // Longest symbols first so "->" is matched before "-".
 const SYMBOLS = [
@@ -28,22 +42,22 @@ const SYMBOLS = [
 ];
 
 // Symbols from other languages that AI models often write, with a helpful fix.
-const FOREIGN: Record<string, string> = {
-  "&&": "Saral uses 'and' instead of '&&'",
-  "||": "Saral uses 'or' instead of '||'",
-  "++": "Saral has no '++'; write 'x = x + 1'",
-  "--": "Saral has no '--'; write 'x = x - 1'",
-  "+=": "Saral has no '+='; write 'x = x + value'",
-  "-=": "Saral has no '-='; write 'x = x - value'",
-  "*=": "Saral has no '*='; write 'x = x * value'",
-  "/=": "Saral has no '/='; write 'x = x / value'",
-  "=>": "Saral has no '=>'; functions are written 'func name(a: int) -> int { ... }'",
-};
+const FOREIGN = table<string>({
+  "&&": "Mehran uses 'and' instead of '&&'",
+  "||": "Mehran uses 'or' instead of '||'",
+  "++": "Mehran has no '++'; write 'x = x + 1'",
+  "--": "Mehran has no '--'; write 'x = x - 1'",
+  "+=": "Mehran has no '+='; write 'x = x + value'",
+  "-=": "Mehran has no '-='; write 'x = x - value'",
+  "*=": "Mehran has no '*='; write 'x = x * value'",
+  "/=": "Mehran has no '/='; write 'x = x / value'",
+  "=>": "Mehran has no '=>'; functions are written 'func name(a: int) -> int { ... }'",
+});
 
 function endsStatement(t: Token): boolean {
   if (t.type === "int" || t.type === "float" || t.type === "string" || t.type === "ident") return true;
   if (t.type === "keyword") {
-    return ["return", "true", "false", "int", "float", "bool", "string"].includes(t.value);
+    return ["return", "break", "true", "false", "int", "float", "bool", "string"].includes(t.value);
   }
   return t.type === "symbol" && (t.value === ")" || t.value === "]" || t.value === "}");
 }
@@ -115,7 +129,9 @@ export function lex(src: string): { tokens: Token[]; errors: CompileError[] } {
       let j = i;
       while (/[A-Za-z0-9_]/.test(src[j] ?? "")) j++;
       const word = src.slice(i, j);
-      push(KEYWORDS.has(word) ? "keyword" : "ident", word, startLine, startCol);
+      if (word in SINDHI) tokens.push({ type: "keyword", value: SINDHI[word], line: startLine, col: startCol, raw: word });
+      else if (word in SINDHI_BUILTINS) tokens.push({ type: "ident", value: SINDHI_BUILTINS[word], line: startLine, col: startCol, raw: word });
+      else push(KEYWORDS.has(word) ? "keyword" : "ident", word, startLine, startCol);
       advance(j - i);
       continue;
     }
@@ -129,7 +145,7 @@ export function lex(src: string): { tokens: Token[]; errors: CompileError[] } {
         if (src[i] === '"') { closed = true; advance(); break; }
         if (src[i] === "\\") {
           const next = src[i + 1];
-          const map: Record<string, string> = { n: "\n", t: "\t", '"': '"', "\\": "\\" };
+          const map = table<string>({ n: "\n", t: "\t", '"': '"', "\\": "\\" });
           if (next !== undefined && next in map) { value += map[next]; advance(2); continue; }
           err(`unknown escape '\\${next ?? ""}' in string`);
           advance(2);
@@ -153,7 +169,7 @@ export function lex(src: string): { tokens: Token[]; errors: CompileError[] } {
 
     const two = src.slice(i, i + 2);
     if (two in FOREIGN) { err(FOREIGN[two]); advance(2); continue; }
-    if (ch === "!" && src[i + 1] !== "=") { err("Saral uses 'not' instead of '!'"); advance(); continue; }
+    if (ch === "!" && src[i + 1] !== "=") { err("Mehran uses 'not' instead of '!'"); advance(); continue; }
 
     const sym = SYMBOLS.find((s) => src.startsWith(s, i));
     if (sym) { push("symbol", sym, startLine, startCol); advance(sym.length); continue; }

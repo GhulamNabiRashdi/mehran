@@ -1,4 +1,4 @@
-// Sample Saral programs: shown in the editor's sample menu and used as test cases.
+// Sample Mehran programs: shown in the editor's sample menu and used as test cases.
 
 export interface Example { name: string; code: string; expected?: string[] }
 
@@ -99,9 +99,38 @@ if false {
     print("this branch is removed")
 }
 print(area(2.0))
-print("Sa" + "ral")
+print("Meh" + "ran")
 `,
-    expected: ["86400", "12.56636", "Saral"],
+    expected: ["86400", "12.56636", "Mehran"],
+  },
+  {
+    name: "Sindhi: wado ain ginti",
+    code: `// Roman Sindhi keywords. Use the English / Sindhi switch above to rewrite it.
+func wado(a: int, b: int) -> int {
+    jekadahen a > b {
+        motais a
+    } nata {
+        motais b
+    }
+}
+
+rakhes nums = [12, 7, 30, 4]
+rakhes sab_khan_wado = nums[0]
+har n men nums {
+    sab_khan_wado = wado(sab_khan_wado, n)
+}
+chaap("Sab khan wado: " + str(sab_khan_wado))
+
+rakhes ginti = 1
+jestain sachmen {
+    jekadahen ginti > 3 {
+        behares
+    }
+    chaap(ginti)
+    ginti = ginti + 1
+}
+`,
+    expected: ["Sab khan wado: 30", "1", "2", "3"],
   },
   {
     name: "Structs: students",

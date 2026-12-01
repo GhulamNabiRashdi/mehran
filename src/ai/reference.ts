@@ -1,8 +1,8 @@
-// The Saral language reference we send to the AI model with every task.
-// The model has never seen Saral, so this short reference is all it knows.
+// The Mehran language reference we send to the AI model with every task.
+// The model has never seen Mehran, so this short reference is all it knows.
 
-export const LANGUAGE_REFERENCE = `You are writing code in Saral, a small statically typed programming language.
-Saral is NOT Python, JavaScript, Go or Rust. Follow these rules exactly.
+export const LANGUAGE_REFERENCE = `You are writing code in Mehran, a small statically typed programming language.
+Mehran is NOT Python, JavaScript, Go or Rust. Follow these rules exactly.
 
 TYPES: int, float, bool, string, arrays such as [int], [string], [[int]], and structs.
 - int / int is integer division (7 / 2 is 3). If either side is a float, the result is a float (7.0 / 2 is 3.5).
@@ -45,7 +45,8 @@ while i < 10 {
 for item in array {      // also works on strings: for ch in "hello"
     print(item)
 }
-- There is no C-style for loop, no range(), no break and no continue. Use while with a counter.
+- There is no C-style for loop, no range() and no continue. Use while with a counter.
+- break leaves the nearest while or for loop.
 - Conditions must be bool. Use and, or, not (not &&, ||, !).
 
 OPERATORS: + - * / %  == != < <= > >=  and or not
@@ -84,8 +85,25 @@ func squares(n: int) -> [int] {
     return result
 }`;
 
-export const OUTPUT_RULES = `Reply with the complete Saral code only, inside one \`\`\`saral code block.
-Write only the function(s) asked for. Do not write any top-level code, tests or print calls outside functions; we call your functions ourselves.`;
+export const OUTPUT_RULES = `Reply with the complete Mehran code only, inside one \`\`\`mehran code block.
+First write the function(s) asked for. Then, under a "// demo" comment, add 2 or 3 top-level lines that call
+your function with example inputs and print the results, so a reader can see it working.
+Our own tests call your functions separately, so the demo must not change what the functions do.`;
 
-export const PROGRAM_RULES = `Reply with the complete Saral program only, inside one \`\`\`saral code block.
+export const PROGRAM_RULES = `Reply with the complete Mehran program only, inside one \`\`\`mehran code block.
 Write a whole program: top-level statements run from top to bottom, so call your functions and print the results yourself.`;
+
+// The Roman Sindhi keywords, added to the prompt when a task asks for them.
+export const SINDHI_RULES = `KEYWORDS: write this program with casual Roman Sindhi keywords, not the English ones:
+let -> rakhes, if -> jekadahen, else -> nata, while -> jestain, for x in a -> har x men a,
+return -> motais, break -> behares, struct -> dhancho, true -> sachmen, false -> koormen,
+and -> ain, or -> ya, not -> na, print(x) -> chaap(x).
+func and the types int, float, bool, string stay in English.
+Example:
+func wado(a: int, b: int) -> int {
+    jekadahen a > b {
+        motais a
+    } nata {
+        motais b
+    }
+}`;

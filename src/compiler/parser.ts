@@ -4,8 +4,10 @@
 // On a syntax error we record it and skip to the next statement (panic-mode recovery),
 // so one run can report several errors.
 
+import { table } from "./table.ts";
 import type { Block, Expr, FieldDecl, FieldInit, Param, Program, Stmt, Type } from "./ast.ts";
 import { T } from "./ast.ts";
+import { ALL_KEYWORDS, closest, nameKeyword } from "./suggest.ts";
 import type { CompileError } from "./errors.ts";
 import type { Token } from "./lexer.ts";
 
@@ -26,7 +28,7 @@ function describe(t: Token): string {
   if (t.type === "eof") return "end of file";
   if (t.type === "newline") return "end of line";
   if (t.type === "string") return `string "${t.value}"`;
-  return `'${t.value}'`;
+  return `'${t.raw ?? t.value}'`;
 }
 
 class Parser {
@@ -192,11 +194,11 @@ class Parser {
       this.next();
       return { kind: t.value } as Type;
     }
-    const hints: Record<string, string> = {
+    const hints = table<string>({
       str: "did you mean 'string'?", number: "use 'int' or 'float'", double: "use 'float'",
       boolean: "use 'bool'", list: "array types are written [int]", array: "array types are written [int]",
       void: "leave out '-> ...' for a function that returns nothing",
-    };
+    });
     const hint = hints[t.value] ? ` (${hints[t.value]})` : "";
     this.fail(`expected a type (int, float, bool, string or [type]), found ${describe(t)}${hint}`);
   }
@@ -265,6 +267,11 @@ class Parser {
       this.endStatement("return");
       return { kind: "Return", value, line: t.line, col: t.col };
     }
+    if (this.is("break")) {
+      this.next();
+      this.endStatement("break");
+      return { kind: "Break", line: t.line, col: t.col };
+    }
     if (this.is("{")) return this.block("");
     if (this.is("else")) this.fail("'else' without a matching 'if'");
 
@@ -272,15 +279,20 @@ class Parser {
     if (t.type === "ident") {
       const nxt = this.peek(1);
       if (["def", "function", "fn", "fun"].includes(t.value) && nxt.type === "ident")
-        this.fail(`Saral declares functions with 'func', not '${t.value}'`);
+        this.fail(`Mehran declares functions with 'func', not '${t.value}'`);
       if (["var", "const", "int", "auto"].includes(t.value) && nxt.type === "ident")
-        this.fail(`Saral declares variables with 'let', not '${t.value}'`);
-      if (["elif", "elseif"].includes(t.value)) this.fail(`Saral writes '${t.value}' as 'else if'`);
-      if (t.value === "break" || t.value === "continue")
-        this.fail(`Saral has no '${t.value}'; use a while loop with a condition instead`);
+        this.fail(`Mehran declares variables with 'let', not '${t.value}'`);
+      if (["elif", "elseif"].includes(t.value)) this.fail(`Mehran writes '${t.value}' as 'else if'`);
+      if (t.value === "continue")
+        this.fail("Mehran has no 'continue'; use an if around the rest of the loop body instead");
+      // "jekdahen x > 3 {": a word followed by another value is almost always a misspelled keyword.
+      if (nxt.type === "ident" || nxt.type === "int" || nxt.type === "float" || nxt.type === "string" || nxt.type === "keyword" || (nxt.type === "symbol" && nxt.value === "{")) {
+        const guess = ["print", "len", "push", "str", "substr", "split"].includes(t.value) ? undefined : closest(t.value, ALL_KEYWORDS);
+        if (guess) this.fail(`unknown word '${t.value}'. Did you mean ${nameKeyword(guess)}?`);
+      }
     }
     if (t.type === "keyword" && ["int", "float", "bool", "string"].includes(t.value) && this.peek(1).type === "ident")
-      this.fail(`Saral declares variables with 'let name: ${t.value} = ...', not '${t.value} name'`);
+      this.fail(`Mehran declares variables with 'let name: ${t.value} = ...', not '${t.value} name'`);
 
     const expr = this.expression();
     this.endStatement("expression");
@@ -308,7 +320,7 @@ class Parser {
   forStmt(): Stmt {
     const kw = this.next(); // for
     if (this.is("(") || this.is("let"))
-      this.fail("Saral 'for' loops are written 'for x in array { ... }'; use 'while' for a counting loop");
+      this.fail("Mehran 'for' loops are written 'for x in array { ... }'; use 'while' for a counting loop");
     const v = this.peek();
     if (v.type !== "ident") this.fail(`expected a loop variable name after 'for', found ${describe(v)}`);
     this.next();
@@ -385,7 +397,7 @@ class Parser {
         if (name.type !== "ident") this.fail(`expected a field name after '.', found ${describe(name)}`);
         this.next();
         if (this.is("("))
-          this.fail(`Saral has no methods like .${name.value}(); use functions such as len(a), push(a, x), str(x), substr(s, i, j) and split(s, sep)`, name);
+          this.fail(`Mehran has no methods like .${name.value}(); use functions such as len(a), push(a, x), str(x), substr(s, i, j) and split(s, sep)`, name);
         expr = { kind: "Field", target: expr, field: name.value, line: dot.line, col: dot.col };
       } else {
         return expr;
@@ -427,7 +439,7 @@ class Parser {
       return { kind: "ArrayLit", elements, ...pos };
     }
     if (t.type === "keyword" && ["int", "float", "bool", "string"].includes(t.value) && this.is("(", 1))
-      this.fail(`Saral has no '${t.value}(...)' conversion; use str(x) to make a string`);
+      this.fail(`Mehran has no '${t.value}(...)' conversion; use str(x) to make a string`);
     this.fail(`expected an expression, found ${describe(t)}`);
   }
 

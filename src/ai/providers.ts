@@ -4,6 +4,8 @@
 //     The key stays in this browser tab's memory and is sent only to the provider you pick.
 //  3. A recorded demo: real-looking replies saved in advance, for a demo with no internet.
 
+import { table } from "../compiler/table.ts";
+import { convertKeywords, keywordStyle, sindhiReply } from "../compiler/convert.ts";
 import { EXAMPLES } from "../examples.ts";
 import type { Message, Provider } from "./repair.ts";
 
@@ -66,7 +68,7 @@ async function request(url: string, init: RequestInit): Promise<any> {
     try {
       res = await fetch(url, init);
     } catch {
-      throw new Error("the browser could not reach the provider. Check your internet connection. (The claude.ai page blocks outside websites; use saral.html or npm run dev for API keys.)");
+      throw new Error("the browser could not reach the provider. Check your internet connection. (The claude.ai page blocks outside websites; use mehran.html or npm run dev for API keys.)");
     }
     const text = await res.text();
     if ((res.status === 429 || res.status === 503) && attempt < 3) {
@@ -93,8 +95,12 @@ export function checkBaseUrl(url: string): string | null {
   }
 }
 
+// A real answer is a few kilobytes; anything far larger is a broken or hostile endpoint.
+export const MAX_REPLY = 100_000;
+
 function nonEmpty(text: string): string {
-  if (!text.trim()) throw new Error("the AI returned an empty answer (the provider may have blocked it with a safety filter). Try again or choose another model.");
+  if (typeof text !== "string" || !text.trim()) throw new Error("the AI returned an empty answer (the provider may have blocked it with a safety filter). Try again or choose another model.");
+  if (text.length > MAX_REPLY) throw new Error(`the AI's answer was ${Math.round(text.length / 1000)} KB, far longer than any program for this task; we stopped instead of processing it`);
   return text;
 }
 
@@ -162,24 +168,24 @@ export function apiProvider(s: ApiSettings): Provider {
 // ---------- 3. Recorded demo (offline) ----------
 // Replies recorded in advance, with the kinds of mistakes AI models really make
 // when writing a language they have never seen. Used only when you pick "Recorded demo".
-export const RECORDINGS: Record<string, string[]> = {
+export const RECORDINGS = table<string[]>({
   maxof: [
-    "```saral\ndef maxOf(arr):\n    best = arr[0]\n    for x in arr:\n        if x > best:\n            best = x\n    return best\n```",
-    "```saral\nfunc maxOf(arr: [int]) -> int {\n    let best = 0.0\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n```",
-    "```saral\nfunc maxOf(arr: [int]) -> int {\n    let best = 0\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n```",
-    "```saral\nfunc maxOf(arr: [int]) -> int {\n    let best = arr[0]\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n```",
+    "```mehran\ndef maxOf(arr):\n    best = arr[0]\n    for x in arr:\n        if x > best:\n            best = x\n    return best\n```",
+    "```mehran\nfunc maxOf(arr: [int]) -> int {\n    let best = 0.0\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n```",
+    "```mehran\nfunc maxOf(arr: [int]) -> int {\n    let best = 0\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n```",
+    "```mehran\nfunc maxOf(arr: [int]) -> int {\n    let best = arr[0]\n    for x in arr {\n        if x > best {\n            best = x\n        }\n    }\n    return best\n}\n\n// demo\nprint(maxOf([3, 9, 2]))\nprint(maxOf([-5, -2, -9]))\n```",
   ],
   average: [
-    "```saral\nfunc average(nums: [int]) -> float {\n    let total = 0\n    for n in nums {\n        total += n\n    }\n    return total / len(nums)\n}\n```",
-    "```saral\nfunc average(nums: [int]) -> float {\n    let total = 0\n    for n in nums {\n        total = total + n\n    }\n    return total / len(nums)\n}\n```",
-    "```saral\nfunc average(nums: [int]) -> float {\n    let total = 0.0\n    for n in nums {\n        total = total + n\n    }\n    return total / len(nums)\n}\n```",
+    "```mehran\nfunc average(nums: [int]) -> float {\n    let total = 0\n    for n in nums {\n        total += n\n    }\n    return total / len(nums)\n}\n```",
+    "```mehran\nfunc average(nums: [int]) -> float {\n    let total = 0\n    for n in nums {\n        total = total + n\n    }\n    return total / len(nums)\n}\n```",
+    "```mehran\nfunc average(nums: [int]) -> float {\n    let total = 0.0\n    for n in nums {\n        total = total + n\n    }\n    return total / len(nums)\n}\n\n// demo\nprint(average([80, 90, 70]))\nprint(average([1, 2]))\n```",
   ],
   fizzbuzz: [
-    "```saral\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } elif n % 3 == 0 {\n        return \"Fizz\"\n    } elif n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return n\n}\n```",
-    "```saral\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } else if n % 3 == 0 {\n        return \"Fizz\"\n    } else if n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return n\n}\n```",
-    "```saral\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } else if n % 3 == 0 {\n        return \"Fizz\"\n    } else if n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return str(n)\n}\n```",
+    "```mehran\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } elif n % 3 == 0 {\n        return \"Fizz\"\n    } elif n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return n\n}\n```",
+    "```mehran\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } else if n % 3 == 0 {\n        return \"Fizz\"\n    } else if n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return n\n}\n```",
+    "```mehran\nfunc fizzBuzz(n: int) -> string {\n    if n % 15 == 0 {\n        return \"FizzBuzz\"\n    } else if n % 3 == 0 {\n        return \"Fizz\"\n    } else if n % 5 == 0 {\n        return \"Buzz\"\n    }\n    return str(n)\n}\n\n// demo\nlet i = 13\nwhile i <= 15 {\n    print(fizzBuzz(i))\n    i = i + 1\n}\n```",
   ],
-};
+});
 
 export function recordedProvider(taskId: string): Provider {
   const replies = RECORDINGS[taskId];
@@ -208,23 +214,27 @@ let scores = [80, 90, 70]
 print("Average: " + str(average(scores)))
 `;
 
-const RECORDED_FIXES: Record<string, string[]> = {
+const RECORDED_FIXES = table<string[]>({
   "Errors: type checker": [
-    "```saral\n" + TYPE_SAMPLE_FIXED + "print(count)\n```\nFIXES:\n- Line 7: dividing by 2.0 gives a float, which cannot be stored in the int variable avg -> divide by len(nums), an int, which also gives the real average\n- Line 12: a string cannot be added to an int -> wrapped the number in str()",
-    "```saral\n" + TYPE_SAMPLE_FIXED + "print(len(scores))\n```\nFIXES:\n- Line 7: dividing by 2.0 gives a float, which cannot be stored in the int variable avg -> divide by len(nums), an int, which also gives the real average\n- Line 12: a string cannot be added to an int -> wrapped the number in str()\n- Line 13: count was never declared -> print the number of scores with len(scores)",
+    "```mehran\n" + TYPE_SAMPLE_FIXED + "print(count)\n```\nFIXES:\n- Line 7: dividing by 2.0 gives a float, which cannot be stored in the int variable avg -> divide by len(nums), an int, which also gives the real average\n- Line 12: a string cannot be added to an int -> wrapped the number in str()",
+    "```mehran\n" + TYPE_SAMPLE_FIXED + "print(len(scores))\n```\nFIXES:\n- Line 7: dividing by 2.0 gives a float, which cannot be stored in the int variable avg -> divide by len(nums), an int, which also gives the real average\n- Line 12: a string cannot be added to an int -> wrapped the number in str()\n- Line 13: count was never declared -> print the number of scores with len(scores)",
   ],
   "Errors: syntax (Python style)": [
-    "```saral\n// An AI model wrote this in Python style.\nfunc isEven(n: int) -> bool {\n    return n % 2 == 0\n}\n\nprint(isEven(4))\n```\nFIXES:\n- Line 2: Saral blocks use { } instead of ':' and indentation -> replaced ':' with '{' and closed the function body with '}' after the return",
+    "```mehran\n// An AI model wrote this in Python style.\nfunc isEven(n: int) -> bool {\n    return n % 2 == 0\n}\n\nprint(isEven(4))\n```\nFIXES:\n- Line 2: Mehran blocks use { } instead of ':' and indentation -> replaced ':' with '{' and closed the function body with '}' after the return",
   ],
-};
+});
 
 export function recordedFixProvider(code: string): Provider {
-  const sample = EXAMPLES.find((e) => e.code.trim() === code.trim());
+  // The error samples also match after the English/Sindhi switch; then the saved fix is rewritten in Sindhi too.
+  const sindhi = keywordStyle(code) === "sindhi";
+  const english = convertKeywords(code, "english").trim();
+  const sample = EXAMPLES.find((e) => e.code.trim() === english);
   const replies = sample ? RECORDED_FIXES[sample.name] : undefined;
   let i = 0;
   return async () => {
     if (!replies) throw new Error("The recorded demo has fixes only for the two unchanged error samples (\"Errors: type checker\" and \"Errors: syntax\"). Choose Claude or an API key in the AI settings to fix your own code.");
     await new Promise((r) => setTimeout(r, 800));
-    return replies[Math.min(i++, replies.length - 1)];
+    const reply = replies[Math.min(i++, replies.length - 1)];
+    return sindhi ? sindhiReply(reply) : reply;
   };
 }
