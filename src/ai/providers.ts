@@ -47,7 +47,7 @@ export interface ApiSettings {
 // Starting points only: use "List models" in the app to see the exact names your key can use.
 export const DEFAULT_MODELS: Record<ApiSettings["vendor"], string> = {
   anthropic: "claude-haiku-5-5",
-  gemini: "gemini-3.8-flash",
+  gemini: "gemini-3.5-flash-lite",
   groq: "openai/gpt-oss-120b",
   openai: "",
 };

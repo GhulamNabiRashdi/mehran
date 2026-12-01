@@ -24,7 +24,41 @@ export const settings: AiSettings = {
   listeners: new Set(),
 };
 
-const changed = () => settings.listeners.forEach((f) => f());
+// "Remember on this computer" (off unless ticked): the key is kept in this browser's
+// localStorage, never in the code or the repository, so a visitor never gets it.
+// With a remembered key the app opens on "My API key"; without one, on the offline demo.
+const SAVED = "mehran-ai-key";
+const VENDORS = ["gemini", "groq", "anthropic", "openai"] as const;
+export let remember = false;
+
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(SAVED);
+    if (!raw) return;
+    const s = JSON.parse(raw) as Partial<ApiSettings>;
+    if (typeof s.apiKey !== "string" || !s.apiKey || !VENDORS.includes(s.vendor as ApiSettings["vendor"])) return;
+    const baseUrl = typeof s.baseUrl === "string" ? s.baseUrl : "";
+    if (baseUrl && checkBaseUrl(baseUrl)) return;
+    settings.api = {
+      vendor: s.vendor as ApiSettings["vendor"],
+      apiKey: s.apiKey,
+      model: typeof s.model === "string" && s.model ? s.model : DEFAULT_MODELS[s.vendor as ApiSettings["vendor"]],
+      baseUrl,
+    };
+    settings.mode = "api";
+    remember = true;
+  } catch { /* storage blocked or corrupted: start without it */ }
+}
+loadSaved();
+
+function save() {
+  try {
+    if (remember && settings.api.apiKey) localStorage.setItem(SAVED, JSON.stringify(settings.api));
+    else localStorage.removeItem(SAVED);
+  } catch { /* storage blocked: the key just stays in memory */ }
+}
+
+const changed = () => { save(); settings.listeners.forEach((f) => f()); };
 
 export async function detectPageClaude() {
   const sample = await getPageClaude();
@@ -88,7 +122,10 @@ export function settingsPanel(): HTMLElement {
         onchange: (e: Event) => { a.vendor = (e.target as HTMLSelectElement).value as ApiSettings["vendor"]; a.model = DEFAULT_MODELS[a.vendor]; settings.models = []; settings.listMessage = ""; changed(); },
       }, ...(["gemini", "groq", "anthropic", "openai"] as const).map((v) => h("option", { value: v, selected: a.vendor === v }, names[v])));
       const key = h("input", { type: "password", placeholder: "paste your API key", value: a.apiKey, autocomplete: "off",
-        oninput: (e: Event) => { a.apiKey = (e.target as HTMLInputElement).value; } });
+        oninput: (e: Event) => { a.apiKey = (e.target as HTMLInputElement).value.trim(); save(); } });
+      const rememberBox = h("label", { class: "remember" },
+        h("input", { type: "checkbox", checked: remember, onchange: (e: Event) => { remember = (e.target as HTMLInputElement).checked; changed(); } }),
+        h("span", {}, "Remember on this computer", h("span", { class: "muted" }, " (only in this browser; never tick it on a shared or lab computer)")));
       // After "List models": a dropdown with every model the key can use. Before: type a name.
       const model = settings.models.length
         ? h("select", { onchange: (e: Event) => { a.model = (e.target as HTMLSelectElement).value; changed(); } },
@@ -121,7 +158,10 @@ export function settingsPanel(): HTMLElement {
             changed();
           } })) : h("span", {})),
         h("div", { class: "toolbar" }, listBtn, listStatus),
-        h("p", { class: "muted small" }, "The key stays in this browser tab's memory and is sent only to the provider you choose. Free tiers have rate limits; the evaluation makes many calls."));
+        rememberBox,
+        h("p", { class: "muted small" }, remember
+          ? "Your key is saved in this browser on this computer, and sent only to the provider you choose. Untick the box to delete it."
+          : "The key stays in this tab's memory until you close it, and is sent only to the provider you choose. Free tiers have rate limits; the evaluation makes many calls."));
     }
   }
   settings.listeners.add(render);

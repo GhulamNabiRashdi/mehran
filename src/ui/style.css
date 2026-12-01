@@ -297,6 +297,8 @@ details.chunk > summary { cursor: pointer; font: 600 16px var(--cond); }
 .settings-body { padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .radio { display: flex; gap: 10px; align-items: baseline; cursor: pointer; padding: 6px 4px; }
 .radio input { accent-color: var(--indigo); }
+.remember { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; cursor: pointer; }
+.remember input { accent-color: var(--indigo); width: 16px; height: 16px; }
 .radio.disabled { opacity: 0.55; cursor: not-allowed; }
 .api-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
 .api-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
