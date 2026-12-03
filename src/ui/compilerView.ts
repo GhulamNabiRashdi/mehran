@@ -10,7 +10,7 @@ import VmWorker from "../compiler/worker.ts?worker&inline";
 import { clear, h } from "./dom.ts";
 import { createEditor } from "./editor.ts";
 import type { EditorState } from "@codemirror/state";
-import { activeFile, addFile, cleanName, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, restoreFile, saveFiles, type KeyValueStore, type MFile } from "./files.ts";
+import { activeFile, addFile, cleanName, FILES_KEY, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, restoreFile, saveFiles, type KeyValueStore, type MFile } from "./files.ts";
 import { createFixPanel } from "./fixView.ts";
 import { cfgDiagram } from "./cfgView.ts";
 import { scopeBoxes } from "./scopeView.ts";
@@ -586,6 +586,33 @@ export function createCompilerView(): CompilerView {
   });
 
   window.addEventListener("beforeunload", persist);
+
+  // The site open in two browser tabs: when the other tab saves, take its files, so neither
+  // tab overwrites the other's work with an old copy.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== FILES_KEY || !e.newValue) return;
+    const fresh = loadFiles(store, "");
+    const keep = files.active;
+    files.files = fresh.files;
+    files.active = files.files.some((f) => f.id === keep) ? keep : fresh.active;
+    for (const [id, st] of editorStates) {
+      const f = files.files.find((x) => x.id === id);
+      if (!f || f.code !== st.doc.toString()) editorStates.delete(id);
+    }
+    const f = activeFile(files);
+    const changed = f.code !== editor.getValue();
+    if (changed || files.active !== keep) editor.show(f.code);
+    renderFiles();
+    if (changed || files.active !== keep) compileNow();
+  });
+
+  // Ctrl+S anywhere on this page (not only inside the editor) saves the file instead of the web page.
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s" && el.isConnected) {
+      e.preventDefault();
+      if (!editorHost.contains(e.target as Node)) downloadFile();
+    }
+  });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persist(); });
 
   const fileBar = h("div", { class: "file-bar" },
