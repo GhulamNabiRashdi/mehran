@@ -93,7 +93,7 @@ const tabs = ["Compiler", "AI Coder", "Evaluation", "Language"] as const;
 type Tab = (typeof tabs)[number];
 
 function openInCompiler(code: string, title: string) {
-  compiler.load(code, title);
+  compiler.open(code, title);
   show("Compiler");
 }
 

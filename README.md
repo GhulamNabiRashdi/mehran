@@ -138,6 +138,16 @@ Every finished run is kept, so you can compare runs side by side: two different 
 - **"Did you mean" stays fast:** only the first 20 errors in a compile get a suggestion, so thousands of typos still compile in well under a second.
 - **Dependencies:** `npm audit` reports 0 vulnerabilities. Tests use Node's built-in test runner. `tests/security.test.ts` holds a regression test for each of these.
 
+## Files in the editor
+
+The Compiler tab works like a small code editor (`src/ui/files.ts`, `src/ui/compilerView.ts`):
+
+- **Tabs:** several programs can be open at once. Each tab keeps its own cursor and undo history. Double-click a tab to rename it; × closes it.
+- **New / Open / Save / Rename:** Open reads `.mehran` or `.txt` files from your computer; Save (or Ctrl+S) downloads the open file as `.mehran`, which also runs from the command line (`npm run mehran -- file.mehran`).
+- **Auto-save:** every file is kept in this browser (localStorage) as you type, so a refresh or a closed tab does not lose work. If the browser's storage is full or switched off, the editor says so and Save still works.
+- Samples open in their own tab, and a fix from **Fix with AI** always goes back into the file it was made for.
+- Each file is its own program: Mehran has no `import`, so files do not use each other.
+
 ## Project structure
 
 ```
@@ -146,5 +156,5 @@ src/ai/         language reference, providers, repair loop, evaluation tasks
 src/ui/         web interface (no UI framework; CodeMirror editor with live error underlines; light and dark themes)
 src/examples.ts sample programs
 examples/       the same samples as .mehran files
-tests/          tests for Node's built-in test runner (compiler, AI loop, fixer, visualizations, stress)
+tests/          tests for Node's built-in test runner (compiler, AI loop, fixer, visualizations, stress, files)
 ```

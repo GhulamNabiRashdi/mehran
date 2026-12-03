@@ -6,7 +6,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, HighlightStyle, indentOnInput, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
 import { EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
-import { Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
+import { Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type DecorationSet } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { compile } from "../compiler/index.ts";
 import { KEYWORDS, SINDHI, SINDHI_BUILTINS, TO_SINDHI } from "../compiler/lexer.ts";
@@ -135,13 +135,18 @@ export interface Editor {
   setValue: (code: string) => void;
   jumpTo: (line: number, col: number) => void;
   markLine: (line: number | null) => void;
+  /** Saves the editor's whole state (text, cursor, undo history), to come back to a file later. */
+  snapshot: () => EditorState;
+  /** Shows a saved state again, or a fresh one for new code (with its own undo history). */
+  show: (state: EditorState | string) => void;
+  /** Ctrl+S / Cmd+S calls this instead of the browser's "save page". */
+  onSave: (fn: () => void) => void;
 }
 
 export function createEditor(parent: HTMLElement, initial: string, onRun: () => void, onChange: () => void): Editor {
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc: initial,
+  let save = () => {};
+  const makeState = (doc: string) => EditorState.create({
+      doc,
       extensions: [
         lineNumbers(), highlightActiveLineGutter(), history(), drawSelection(), indentOnInput(),
         bracketMatching(), closeBrackets(), highlightActiveLine(), autocompletion({ override: [complete] }),
@@ -149,13 +154,15 @@ export function createEditor(parent: HTMLElement, initial: string, onRun: () => 
         EditorState.tabSize.of(4),
         keymap.of([
           { key: "Mod-Enter", run: () => { onRun(); return true; } },
+          { key: "Mod-s", run: () => { save(); return true; }, preventDefault: true },
           ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
         EditorView.contentAttributes.of({ "aria-label": "Mehran code" }),
+        placeholder("Write Mehran code here, for example: print(\"Hello, Mehran\")"),
       ],
-    }),
-  });
+    });
+  const view = new EditorView({ parent, state: makeState(initial) });
   return {
     view,
     getValue: () => view.state.doc.toString(),
@@ -171,5 +178,8 @@ export function createEditor(parent: HTMLElement, initial: string, onRun: () => 
       if (line !== null && line >= 1 && line <= view.state.doc.lines) effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from, { y: "nearest" }));
       view.dispatch({ effects });
     },
+    snapshot: () => view.state,
+    show: (state) => view.setState(typeof state === "string" ? makeState(state) : state),
+    onSave: (fn) => { save = fn; },
   };
 }

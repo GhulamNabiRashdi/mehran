@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "tsx --test tests/compiler.test.ts tests/ai.test.ts tests/fixer.test.ts tests/visual.test.ts tests/stress.test.ts tests/sindhi.test.ts tests/security.test.ts",
+    "test": "tsx --test tests/compiler.test.ts tests/ai.test.ts tests/fixer.test.ts tests/visual.test.ts tests/stress.test.ts tests/sindhi.test.ts tests/security.test.ts tests/files.test.ts",
     "mehran": "tsx src/cli.ts"
   },
   "devDependencies": {

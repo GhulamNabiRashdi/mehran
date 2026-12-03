@@ -9,6 +9,8 @@ import { EXAMPLES } from "../examples.ts";
 import VmWorker from "../compiler/worker.ts?worker&inline";
 import { clear, h } from "./dom.ts";
 import { createEditor } from "./editor.ts";
+import type { EditorState } from "@codemirror/state";
+import { activeFile, addFile, cleanName, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, saveFiles, type KeyValueStore } from "./files.ts";
 import { createFixPanel } from "./fixView.ts";
 import { cfgDiagram } from "./cfgView.ts";
 import { scopeBoxes } from "./scopeView.ts";
@@ -66,7 +68,26 @@ function segmented<T extends string>(label: string, options: [T, string][], curr
 }
 type View = (typeof VIEWS)[number];
 
-export interface CompilerView { el: HTMLElement; load: (code: string, title?: string) => void }
+export interface CompilerView {
+  el: HTMLElement;
+  /** Replaces the code of the file that is open now. */
+  load: (code: string, title?: string) => void;
+  /** Opens code in a new file tab. */
+  open: (code: string, name: string) => void;
+}
+
+// localStorage, or null where the browser does not allow it (some private modes and embeds).
+function browserStore(): KeyValueStore | null {
+  try {
+    const s = window.localStorage;
+    const k = "mehran-test";
+    s.setItem(k, "1");
+    s.removeItem(k);
+    return s;
+  } catch {
+    return null;
+  }
+}
 
 // Runs compile + VM in a Web Worker. If workers are unavailable, runs on the page instead.
 class Runner {
@@ -131,9 +152,23 @@ export function createCompilerView(): CompilerView {
   const runner = new Runner();
   let running = false;
 
+  // Files: every program is a tab, saved in this browser as you type.
+  const store = browserStore();
+  const files = loadFiles(store, EXAMPLES[0].code);
+  const editorStates = new Map<string, EditorState>(); // each file keeps its own cursor and undo history
+  let saveTimer = 0;
+  let warnedStorage = false;
+  const fileTabs = h("div", { class: "file-tabs", role: "tablist", "aria-label": "Open files" });
+  const fileStatus = h("span", { class: "file-status", role: "status" });
+  const picker = h("input", { type: "file", accept: ".mehran,.mhr,.txt,text/plain", multiple: true, hidden: true }) as HTMLInputElement;
+
   const editorHost = h("div", { class: "editor-wrap" });
-  const editor = createEditor(editorHost, EXAMPLES[0].code, () => compileNow(), () => {});
-  const sourceLabel = h("span", { class: "file-label" });
+  const editor = createEditor(editorHost, activeFile(files).code, () => compileNow(), () => {
+    activeFile(files).code = editor.getValue();
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(persist, 400);
+  });
+  editor.onSave(downloadFile);
   const select = h("select", { "aria-label": "Sample programs" },
     h("option", { value: "" }, "Load a sample program..."),
     ...EXAMPLES.map((ex, i) => h("option", { value: String(i) }, ex.name))) as HTMLSelectElement;
@@ -155,9 +190,18 @@ export function createCompilerView(): CompilerView {
   const problems = h("div", { class: "problems" });
   const output = h("pre", { class: "console" });
   const tabs = h("div", { class: "subtabs", role: "tablist" });
-  const fixPanel = createFixPanel((code, title) => load(code, title));
+  // The fix goes back into the file it was made for, even if another tab is open now.
+  let fixFileId = "";
+  const fixPanel = createFixPanel((code, title) => {
+    if (files.active !== fixFileId) {
+      if (files.files.some((f) => f.id === fixFileId)) switchTo(fixFileId, false);
+      else { open(code, title); return; }
+    }
+    load(code, title);
+  });
   const fixBtn = h("button", { class: "primary fix-btn", hidden: true }, "Fix with AI");
   fixBtn.addEventListener("click", () => {
+    fixFileId = files.active;
     view = "AI fix";
     renderTabs();
     renderPanel();
@@ -168,8 +212,12 @@ export function createCompilerView(): CompilerView {
 
   select.addEventListener("change", () => {
     const ex = EXAMPLES[Number(select.value)];
-    if (ex) load(ex.code, ex.name);
     select.value = "";
+    if (!ex) return;
+    // A sample opens in its own tab; if that sample is already open and unchanged, go to it.
+    const same = files.files.find((f) => f.name === cleanName(ex.name) && f.code === ex.code);
+    if (same) switchTo(same.id);
+    else open(ex.code, ex.name);
   });
   runBtn.addEventListener("click", compileNow);
   stopBtn.addEventListener("click", () => {
@@ -379,25 +427,151 @@ export function createCompilerView(): CompilerView {
 
   function load(code: string, title?: string) {
     editor.setValue(code);
-    sourceLabel.textContent = title ? title : "";
+    if (title) say(title);
     compileNow();
   }
 
+  // ---- files ----
+  function say(text: string, bad = false) {
+    fileStatus.textContent = text;
+    fileStatus.classList.toggle("bad", bad);
+  }
+
+  function persist() {
+    clearTimeout(saveTimer);
+    activeFile(files).code = editor.getValue();
+    if (saveFiles(store, files) || warnedStorage) return;
+    warnedStorage = true;
+    say(store ? "This browser's storage is full, so changes are not being saved. Use Save to download your files." : "This browser does not allow saving here. Use Save to download your files.", true);
+  }
+
+  function renderFiles() {
+    clear(fileTabs, ...files.files.map((f) => {
+      const on = f.id === files.active;
+      const tab = h("div", { class: on ? "file-tab on" : "file-tab" },
+        h("button", { class: "file-name", role: "tab", "aria-selected": String(on), title: on ? "Double-click to rename" : f.name,
+          onclick: () => { if (!on) switchTo(f.id); }, ondblclick: () => renameActive() }, f.name),
+        h("button", { class: "file-close", "aria-label": `Close ${f.name}`, title: "Close", onclick: () => closeFile(f.id) }, "×"));
+      return tab;
+    }));
+    (fileTabs.querySelector(".file-tab.on") as HTMLElement | null)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function switchTo(id: string, run = true) {
+    if (id === files.active) return;
+    activeFile(files).code = editor.getValue();
+    editorStates.set(files.active, editor.snapshot());
+    files.active = id;
+    const f = activeFile(files);
+    editor.show(editorStates.get(id) ?? f.code);
+    persist();
+    renderFiles();
+    say("");
+    if (run) compileNow();
+  }
+
+  function open(code: string, name: string) {
+    activeFile(files).code = editor.getValue();
+    editorStates.set(files.active, editor.snapshot());
+    const f = addFile(files, name, code);
+    if (!f) { say(`You can have up to ${MAX_FILES} files open. Close one first.`, true); return; }
+    editor.show(f.code);
+    persist();
+    renderFiles();
+    say("");
+    compileNow();
+  }
+
+  function newFile() {
+    open("", "untitled");
+    editor.view.focus();
+  }
+
+  function renameActive() {
+    const f = activeFile(files);
+    const wanted = window.prompt("New name for this file:", f.name.replace(/\.mehran$/, ""));
+    if (wanted === null || !wanted.trim()) return;
+    const name = renameFile(files, f.id, wanted);
+    persist();
+    renderFiles();
+    say(`Renamed to ${name}`);
+  }
+
+  function closeFile(id: string) {
+    const f = files.files.find((x) => x.id === id);
+    if (!f) return;
+    const code = id === files.active ? editor.getValue() : f.code;
+    if (code.trim() && !window.confirm(`Close ${f.name}? It will be removed from this browser. To keep a copy, click Save first.`)) return;
+    const wasActive = id === files.active;
+    if (!wasActive) activeFile(files).code = editor.getValue();
+    editorStates.delete(id);
+    const next = removeFile(files, id);
+    if (wasActive || files.files.length === 1) editor.show(editorStates.get(next.id) ?? next.code);
+    persist();
+    renderFiles();
+    say(`Closed ${f.name}`);
+    if (wasActive) compileNow();
+  }
+
+  function downloadFile() {
+    const f = activeFile(files);
+    f.code = editor.getValue();
+    const url = URL.createObjectURL(new Blob([f.code], { type: "text/plain;charset=utf-8" }));
+    const a = h("a", { href: url, download: f.name }) as HTMLAnchorElement;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    persist();
+    say(`Saved ${f.name} to your Downloads folder`);
+  }
+
+  picker.addEventListener("change", async () => {
+    const chosen = Array.from(picker.files ?? []);
+    picker.value = ""; // so the same file can be opened again
+    const skipped: string[] = [];
+    let opened = 0;
+    for (const file of chosen) {
+      if (file.size > MAX_FILE_CHARS * 4) { skipped.push(`${file.name} (too big)`); continue; }
+      const text = await file.text().catch(() => null);
+      if (text === null || text.includes("\u0000")) { skipped.push(`${file.name} (not a text file)`); continue; }
+      if (text.length > MAX_FILE_CHARS) { skipped.push(`${file.name} (too big)`); continue; }
+      if (files.files.length >= MAX_FILES) { skipped.push(`${file.name} (too many files open)`); continue; }
+      open(text, file.name);
+      opened++;
+    }
+    if (skipped.length) say(`Could not open: ${skipped.join(", ")}`, true);
+    else if (opened) say(opened === 1 ? `Opened ${activeFile(files).name}` : `Opened ${opened} files`);
+  });
+
+  window.addEventListener("beforeunload", persist);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persist(); });
+
+  const fileBar = h("div", { class: "file-bar" },
+    fileTabs,
+    h("div", { class: "file-actions" },
+      h("button", { onclick: newFile, title: "Start a new, empty file" }, "New"),
+      h("button", { onclick: () => picker.click(), title: "Open .mehran or .txt files from your computer" }, "Open"),
+      h("button", { onclick: downloadFile, title: "Download this file (Ctrl+S)" }, "Save"),
+      h("button", { onclick: renameActive, title: "Rename this file" }, "Rename")),
+    picker);
+
   renderTabs();
-  sourceLabel.textContent = EXAMPLES[0].name;
+  renderFiles();
 
   const el = h("section", { class: "compiler-view" },
     pipeline,
     h("div", { class: "col" },
-      h("div", { class: "toolbar" }, select, runBtn, stopBtn, kwHost, sourceLabel),
+      h("div", { class: "toolbar" }, select, runBtn, stopBtn, kwHost),
+      fileBar,
       editorHost,
-      h("p", { class: "hint" }, "Errors are underlined as you type. Press Ctrl+Enter to compile and run."),
+      h("p", { class: "hint" }, "Errors are underlined as you type. Ctrl+Enter compiles and runs; Ctrl+S saves the file to your computer. Your files are also kept in this browser automatically. ", fileStatus),
       h("div", { class: "problems-head" }, h("h3", {}, "Problems"), fixBtn), problems,
       h("h3", {}, "Output"), output),
     h("div", { class: "col" }, tabs, panel));
 
   compileNow();
-  return { el, load };
+  return { el, load, open };
 }
 
 function bytecodeView(b: Bytecode, title: string): HTMLElement[] {

@@ -220,6 +220,22 @@ select option { background: var(--solid); color: var(--ink); }
 .editor-wrap { border: 1px solid var(--rule); border-radius: var(--r-box); overflow: hidden; height: 470px; background: var(--well); }
 .editor-wrap .cm-editor { height: 100%; }
 .file-label { font: 400 13.5px var(--sans); color: var(--graphite); margin-left: auto; }
+/* Open files as tabs above the editor, with New / Open / Save / Rename on the right. */
+.file-bar { display: flex; align-items: flex-end; gap: 10px; margin-bottom: -1px; position: relative; z-index: 1; }
+.file-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding-top: 2px; }
+.file-tab { display: flex; align-items: center; flex: none; max-width: 220px; border: 1px solid var(--rule); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--sheet); }
+.file-tab.on { background: var(--well); border-color: var(--rule); box-shadow: inset 0 2px 0 var(--gold); }
+.file-tab button { border: 0; background: none; backdrop-filter: none; min-height: 34px; border-radius: 0; }
+.file-tab .file-name { padding: 6px 4px 6px 12px; font: 500 13px var(--mono); color: var(--graphite); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.file-tab.on .file-name { color: var(--ink); font-weight: 600; }
+.file-tab .file-close { padding: 4px 9px 4px 4px; color: var(--graphite); font-size: 16px; line-height: 1; }
+.file-tab .file-close:hover { color: var(--bad); }
+.file-actions { display: flex; gap: 6px; flex: none; padding-bottom: 6px; }
+.file-actions button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.file-bar + .editor-wrap { border-top-left-radius: 0; }
+.file-status { color: var(--graphite); }
+.file-status.bad { color: var(--bad); }
+@media (max-width: 700px) { .file-bar { flex-direction: column-reverse; align-items: stretch; } .file-actions { padding-bottom: 4px; } }
 
 /* ---------- listings: green-bar paper behind code, bytecode, output and tables ---------- */
 pre.code, .console {
