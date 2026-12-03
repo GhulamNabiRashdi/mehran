@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import { activeFile, addFile, cleanCode, cleanName, FILES_KEY, initialState, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, saveFiles, uniqueName, type KeyValueStore } from "../src/ui/files.ts";
+import { activeFile, addFile, restoreFile, cleanCode, cleanName, FILES_KEY, initialState, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, saveFiles, uniqueName, type KeyValueStore } from "../src/ui/files.ts";
 
 const memory = (): KeyValueStore & { data: Map<string, string> } => {
   const data = new Map<string, string>();
@@ -96,5 +96,23 @@ describe("editor files", () => {
     expect(saveFiles(full, initialState("a"))).toBe(false);
     expect(saveFiles(null, initialState("a"))).toBe(false);
     expect(activeFile(loadFiles(null, "a")).code).toBe("a");
+  });
+
+  it("Undo after closing puts the file back in its place", () => {
+    const s = initialState("a");
+    const b = addFile(s, "b", "bb")!;
+    addFile(s, "c", "cc");
+    const closed = { ...b };
+    removeFile(s, b.id);
+    const back = restoreFile(s, closed, 1);
+    expect(s.files.map((f) => f.name).join(",")).toBe("main.mehran,b.mehran,c.mehran");
+    expect(s.active).toBe(back.id);
+    // Closing the only file leaves an empty "untitled"; Undo replaces it instead of keeping both.
+    const one = initialState("x");
+    const only = { ...one.files[0] };
+    removeFile(one, only.id);
+    restoreFile(one, only, 0);
+    expect(one.files.length).toBe(1);
+    expect(activeFile(one).code).toBe("x");
   });
 });

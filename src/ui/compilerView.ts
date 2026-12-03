@@ -10,7 +10,7 @@ import VmWorker from "../compiler/worker.ts?worker&inline";
 import { clear, h } from "./dom.ts";
 import { createEditor } from "./editor.ts";
 import type { EditorState } from "@codemirror/state";
-import { activeFile, addFile, cleanName, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, saveFiles, type KeyValueStore } from "./files.ts";
+import { activeFile, addFile, cleanName, loadFiles, MAX_FILE_CHARS, MAX_FILES, removeFile, renameFile, restoreFile, saveFiles, type KeyValueStore, type MFile } from "./files.ts";
 import { createFixPanel } from "./fixView.ts";
 import { cfgDiagram } from "./cfgView.ts";
 import { scopeBoxes } from "./scopeView.ts";
@@ -158,6 +158,8 @@ export function createCompilerView(): CompilerView {
   const editorStates = new Map<string, EditorState>(); // each file keeps its own cursor and undo history
   let saveTimer = 0;
   let warnedStorage = false;
+  let renamingId = ""; // the tab whose name is being edited in place
+  let lastClosed: { file: MFile; index: number } | null = null;
   const fileTabs = h("div", { class: "file-tabs", role: "tablist", "aria-label": "Open files" });
   const fileStatus = h("span", { class: "file-status", role: "status" });
   const picker = h("input", { type: "file", accept: ".mehran,.mhr,.txt,text/plain", multiple: true, hidden: true }) as HTMLInputElement;
@@ -432,8 +434,8 @@ export function createCompilerView(): CompilerView {
   }
 
   // ---- files ----
-  function say(text: string, bad = false) {
-    fileStatus.textContent = text;
+  function say(text: string, bad = false, action?: [string, () => void]) {
+    clear(fileStatus, text, action ? h("button", { class: "link status-action", onclick: action[1] }, action[0]) : null);
     fileStatus.classList.toggle("bad", bad);
   }
 
@@ -448,13 +450,42 @@ export function createCompilerView(): CompilerView {
   function renderFiles() {
     clear(fileTabs, ...files.files.map((f) => {
       const on = f.id === files.active;
-      const tab = h("div", { class: on ? "file-tab on" : "file-tab" },
+      if (f.id === renamingId) return h("div", { class: "file-tab on renaming" }, renameBox(f));
+      return h("div", { class: on ? "file-tab on" : "file-tab" },
         h("button", { class: "file-name", role: "tab", "aria-selected": String(on), title: on ? "Double-click to rename" : f.name,
-          onclick: () => { if (!on) switchTo(f.id); }, ondblclick: () => renameActive() }, f.name),
+          onclick: () => { if (!on) switchTo(f.id); }, ondblclick: () => { if (on) renameActive(); } }, f.name),
         h("button", { class: "file-close", "aria-label": `Close ${f.name}`, title: "Close", onclick: () => closeFile(f.id) }, "×"));
-      return tab;
     }));
+    const box = fileTabs.querySelector(".rename-box") as HTMLInputElement | null;
+    if (box) { box.focus(); box.select(); }
     (fileTabs.querySelector(".file-tab.on") as HTMLElement | null)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  // Rename in place: the tab's name becomes a text box. Enter or clicking away saves, Escape cancels.
+  function renameBox(f: MFile): HTMLElement {
+    let done = false;
+    const finish = (keep: boolean) => {
+      if (done) return;
+      done = true;
+      renamingId = "";
+      const wanted = input.value.trim();
+      if (keep && wanted && wanted + ".mehran" !== f.name) {
+        const name = renameFile(files, f.id, wanted);
+        persist();
+        say(`Renamed to ${name}`);
+      }
+      renderFiles();
+    };
+    const input = h("input", { class: "rename-box", type: "text", value: f.name.replace(/\.mehran$/, ""), maxlength: 52, "aria-label": "New file name", spellcheck: "false",
+      onkeydown: (e: Event) => {
+        const k = (e as KeyboardEvent).key;
+        if (k === "Enter") { e.preventDefault(); finish(true); editor.view.focus(); }
+        else if (k === "Escape") { e.preventDefault(); finish(false); editor.view.focus(); }
+      },
+      onblur: () => finish(true) }) as HTMLInputElement;
+    input.style.width = `${Math.max(8, input.value.length + 2)}ch`;
+    input.addEventListener("input", () => { input.style.width = `${Math.max(8, input.value.length + 2)}ch`; });
+    return input;
   }
 
   function switchTo(id: string, run = true) {
@@ -488,29 +519,39 @@ export function createCompilerView(): CompilerView {
   }
 
   function renameActive() {
-    const f = activeFile(files);
-    const wanted = window.prompt("New name for this file:", f.name.replace(/\.mehran$/, ""));
-    if (wanted === null || !wanted.trim()) return;
-    const name = renameFile(files, f.id, wanted);
-    persist();
+    renamingId = files.active;
+    say("Type the new name, then press Enter (Escape cancels).");
     renderFiles();
-    say(`Renamed to ${name}`);
   }
 
   function closeFile(id: string) {
     const f = files.files.find((x) => x.id === id);
     if (!f) return;
-    const code = id === files.active ? editor.getValue() : f.code;
-    if (code.trim() && !window.confirm(`Close ${f.name}? It will be removed from this browser. To keep a copy, click Save first.`)) return;
+    // No "are you sure?" box (browsers can block those): closing is instant, and Undo brings the file back.
     const wasActive = id === files.active;
-    if (!wasActive) activeFile(files).code = editor.getValue();
+    activeFile(files).code = editor.getValue();
+    lastClosed = { file: { ...f }, index: files.files.indexOf(f) };
     editorStates.delete(id);
+    const before = files.active;
     const next = removeFile(files, id);
-    if (wasActive || files.files.length === 1) editor.show(editorStates.get(next.id) ?? next.code);
+    if (files.active !== before || wasActive) editor.show(editorStates.get(next.id) ?? next.code);
     persist();
     renderFiles();
-    say(`Closed ${f.name}`);
+    say(`Closed ${f.name}.`, false, f.code.trim() ? ["Undo", undoClose] : undefined);
     if (wasActive) compileNow();
+  }
+
+  function undoClose() {
+    if (!lastClosed) return;
+    activeFile(files).code = editor.getValue();
+    editorStates.set(files.active, editor.snapshot());
+    const f = restoreFile(files, lastClosed.file, lastClosed.index);
+    lastClosed = null;
+    editor.show(f.code);
+    persist();
+    renderFiles();
+    say(`Opened ${f.name} again`);
+    compileNow();
   }
 
   function downloadFile() {

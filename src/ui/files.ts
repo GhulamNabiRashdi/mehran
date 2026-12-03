@@ -112,3 +112,19 @@ export function removeFile(state: FileState, id: string): MFile {
   if (state.active === id) state.active = state.files[Math.min(i, state.files.length - 1)].id;
   return activeFile(state);
 }
+
+/** Puts a closed file back where it was (Undo after closing). A lone empty "untitled" file it left behind is replaced. */
+export function restoreFile(state: FileState, file: MFile, index: number): MFile {
+  const only = state.files.length === 1 ? state.files[0] : null;
+  const f = { ...file };
+  if (only && only.code === "" && only.name.startsWith("untitled")) {
+    f.name = uniqueName({ files: [], active: "" }, f.name);
+    state.files[0] = f;
+  } else {
+    if (state.files.some((x) => x.id === f.id)) f.id = newId();
+    f.name = uniqueName(state, f.name);
+    state.files.splice(Math.max(0, Math.min(index, state.files.length)), 0, f);
+  }
+  state.active = f.id;
+  return f;
+}

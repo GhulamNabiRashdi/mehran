@@ -233,7 +233,10 @@ select option { background: var(--solid); color: var(--ink); }
 .file-actions { display: flex; gap: 6px; flex: none; padding-bottom: 6px; }
 .file-actions button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .file-bar + .editor-wrap { border-top-left-radius: 0; }
-.file-status { color: var(--graphite); }
+.file-status { display: block; margin-top: 4px; color: var(--ink); font-weight: 500; }
+.file-status:empty { display: none; }
+.file-tab .rename-box { margin: 3px 6px; min-height: 28px; padding: 2px 8px; font: 500 13px var(--mono); color: var(--ink); background: var(--editor-bg, var(--well)); border: 1px solid var(--gold); border-radius: 6px; outline: none; max-width: 200px; }
+button.link.status-action { margin-left: 6px; min-height: 0; padding: 0; border: 0; background: none; backdrop-filter: none; color: var(--gold); text-decoration: underline; font: inherit; font-weight: 700; cursor: pointer; }
 .file-status.bad { color: var(--bad); }
 @media (max-width: 700px) { .file-bar { flex-direction: column-reverse; align-items: stretch; } .file-actions { padding-bottom: 4px; } }
 
